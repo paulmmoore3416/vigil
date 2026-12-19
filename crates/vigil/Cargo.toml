@@ -1,7 +1,15 @@
 [package]
 name = "vigil"
+description = "Umbrella CLI for the Vigil suite: status, live event tail, doctor, shell completions"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
+rust-version.workspace = true
 
 [dependencies]
+vigil-core.workspace = true
+anyhow.workspace = true
+clap.workspace = true
+clap_complete.workspace = true
+serde_json.workspace = true
+chrono.workspace = true
