@@ -1,0 +1,112 @@
+# vigil-guard Attack Surface Reduction rules (IDs VG-xxxx).
+#
+# Evaluation: rules are checked in file order (files sorted by name). The FIRST
+# matching rule whose action is `allow` or `deny` decides. `alert`/`log` rules
+# only annotate. No decision → allowed.
+#
+# In `mode = "audit"` (the default) a `deny` becomes `audit`: logged, not blocked.
+# Field meanings: process.exe/comm = program about to run, parent.* = the process
+# calling execve, process.uid = its uid. The new program's argv is NOT available.
+
+# ---------------------------------------------------------------- allow-list first
+
+[[rule]]
+id = "VG-0001"
+title = "Build tools and package managers may run what they just built"
+action = "allow"
+[rule.match]
+"parent.comm" = { any = ["cargo", "rustc", "make", "cmake", "ninja", "meson", "go", "makepkg", "yay", "paru", "gcc", "cc", "g++", "clang", "ld", "mise", "npm", "node", "pnpm", "bun", "deno", "gradle", "java", "pip", "pip3", "uv", "fakeroot", "podman", "buildah", "docker", "conmon", "crun", "runc"] }
+"process.exe" = { prefix = ["/tmp/", "/var/tmp/"] }
+
+[[rule]]
+id = "VG-0002"
+title = "AppImages self-mount under /tmp"
+action = "allow"
+[rule.match]
+"process.exe" = { prefix = ["/tmp/.mount_"] }
+
+[[rule]]
+id = "VG-0003"
+title = "Claude Code / agent scratch directories"
+description = "Per-user 0700 directories used by coding agents. Remove this rule if you do not use them."
+action = "allow"
+[rule.match]
+"process.exe" = { regex = ["^/tmp/claude-[0-9]+/"] }
+
+# ---------------------------------------------------------------- deny rules
+
+[[rule]]
+id = "VG-1001"
+title = "Block programs in temporary directories"
+description = "Droppers stage payloads in /tmp, /var/tmp and /dev/shm. Legitimate software almost never runs from there."
+severity = "high"
+action = "deny"
+mitre = ["T1204.002", "T1059"]
+[rule.match]
+"process.exe" = { prefix = ["/tmp/", "/var/tmp/", "/dev/shm/"] }
+
+[[rule]]
+id = "VG-1002"
+title = "Block browsers, mail clients and document viewers from launching shells, interpreters or downloaders"
+description = "Blocks the second stage of browser/document exploits. Scripts such as xdg-open are allowed: their interpreter is treated as part of the script."
+severity = "high"
+action = "deny"
+mitre = ["T1189", "T1203", "T1059"]
+[rule.match]
+"parent.comm" = { any = ["firefox", "firefox-bin", "chromium", "chrome", "brave", "thunderbird", "evince", "okular", "soffice.bin", "zathura", "Web Content", "Isolated Web Co"] }
+"process.comm" = { any = ["bash", "sh", "dash", "zsh", "fish", "python", "python3", "perl", "ruby", "php", "lua", "nc", "ncat", "netcat", "socat", "telnet", "curl", "wget", "base64", "openssl", "xterm"] }
+
+[[rule]]
+id = "VG-1003"
+title = "Block network services from launching shells and recon tools"
+description = "Stops web shells and RCE in self-hosted services."
+severity = "high"
+action = "deny"
+mitre = ["T1505.003", "T1190"]
+[rule.match]
+"parent.comm" = { any = ["nginx", "httpd", "apache2", "lighttpd", "caddy", "php-fpm", "postgres", "mysqld", "mariadbd", "redis-server", "jellyfin", "copyparty", "memos", "radicale", "vikunja", "pihole-FTL", "opencanaryd", "twistd"] }
+"process.comm" = { any = ["bash", "sh", "dash", "zsh", "python3", "perl", "nc", "ncat", "socat", "curl", "wget", "id", "whoami", "uname", "nmap", "busybox"] }
+
+[[rule]]
+id = "VG-1004"
+title = "Block executables run directly from Downloads"
+description = "Downloaded binaries must be moved and reviewed (or chmod'ed deliberately into ~/.local/bin) before running."
+severity = "medium"
+action = "deny"
+mitre = ["T1204.002"]
+[rule.match]
+"process.exe" = { glob = ["/home/*/Downloads/**", "/root/Downloads/**"] }
+
+[[rule]]
+id = "VG-1005"
+title = "Block the web-server account from running anything but its own tools"
+severity = "high"
+action = "deny"
+mitre = ["T1505.003"]
+[rule.match]
+"process.uid" = { any = ["33"] }   # Arch 'http' user
+"process.comm" = { any = ["bash", "sh", "dash", "python3", "perl", "nc", "ncat", "socat", "curl", "wget"] }
+
+[[rule]]
+id = "VG-1006"
+title = "Block hidden executables at the top of home directories"
+description = "Malware often hides as ~/.something/binary or ~/.binary. Package/tool directories (.cargo, .local, .bun …) are excluded."
+severity = "medium"
+action = "deny"
+mitre = ["T1564.001"]
+[rule.match]
+"process.exe" = { regex = ["^/home/[^/]+/\\.[^/]+$", "^/home/[^/]+/\\.[^/]+/[^/]+$"] }
+[[rule.exclude]]
+"process.exe" = { regex = ["^/home/[^/]+/\\.(cargo|local|bun|deno|nvm|pyenv|rbenv|sdkman|npm|yarn|pnpm|go|rustup|dotnet|android|gradle|m2|vscode|vscode-oss|cursor|claude|codex|pi|ollama|tmux|zinit|oh-my-zsh|fzf)/"] }
+
+# ---------------------------------------------------------------- audit-only notes
+
+[[rule]]
+id = "VG-2001"
+title = "Network tool launched by a GUI application"
+severity = "low"
+action = "log"
+mitre = ["T1105"]
+[rule.match]
+"parent.comm" = { any = ["Hyprland", "walker", "nautilus", "thunar", "gnome-shell", "plasmashell"] }
+"process.comm" = { any = ["nc", "ncat", "socat", "curl", "wget"] }

@@ -1936,6 +1936,18 @@ dependencies = [
 [[package]]
 name = "vigil-guard"
 version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "clap",
+ "globset",
+ "libc",
+ "serde",
+ "serde_json",
+ "toml",
+ "tracing",
+ "tracing-subscriber",
+ "vigil-core",
+]
 
 [[package]]
 name = "vigil-laps"

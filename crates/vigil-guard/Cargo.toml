@@ -1,7 +1,20 @@
 [package]
 name = "vigil-guard"
+description = "Attack Surface Reduction for Linux: fanotify exec-permission gate with declarative allow/deny rules, audit and enforce modes"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
+rust-version.workspace = true
 
 [dependencies]
+vigil-core.workspace = true
+anyhow.workspace = true
+clap.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+toml.workspace = true
+libc.workspace = true
+globset.workspace = true
+tracing.workspace = true
+tracing-subscriber.workspace = true
+
