@@ -21,6 +21,7 @@ pub struct AppState {
     pub store: Arc<Mutex<Store>>,
     pub stats: Arc<Mutex<IngestStats>>,
     pub rules: Arc<Vec<serde_json::Value>>,
+    pub integrations: crate::integrations::SharedStats,
 }
 
 struct ApiError(StatusCode, String);
@@ -50,6 +51,7 @@ pub fn router(state: AppState) -> Router {
         .route("/api/incidents", get(incidents))
         .route("/api/incidents/{id}", get(incident).post(update_incident))
         .route("/api/rules", get(rules))
+        .route("/metrics", get(metrics))
         .with_state(state)
 }
 
@@ -149,4 +151,59 @@ async fn update_incident(State(s): State<AppState>, headers: HeaderMap, Path(id)
 
 async fn rules(State(s): State<AppState>) -> R<serde_json::Value> {
     Ok(Json(json!({ "rules": s.rules.as_ref() })))
+}
+
+/// Prometheus text exposition (scrape `http://127.0.0.1:47190/metrics`).
+async fn metrics(State(s): State<AppState>) -> Result<Response, ApiError> {
+    use std::fmt::Write as _;
+    let mut o = String::new();
+    let mut gauge = |name: &str, help: &str, kind: &str, rows: Vec<(String, f64)>| {
+        let _ = writeln!(o, "# HELP {name} {help}\n# TYPE {name} {kind}");
+        for (labels, v) in rows {
+            let _ = writeln!(o, "{name}{labels} {v}");
+        }
+    };
+    let st = s.stats.lock().unwrap().clone();
+    gauge(
+        "vigil_sentinel_ingested_total",
+        "Records ingested since start, by source.",
+        "counter",
+        st.ingested.iter().map(|(k, v)| (format!("{{source=\"{}\"}}", k.replace('"', "")), *v as f64)).collect(),
+    );
+    gauge("vigil_sentinel_parse_errors_total", "Unparseable source lines.", "counter", vec![(String::new(), st.parse_errors as f64)]);
+    gauge("vigil_sentinel_enriched_total", "Network alerts attributed to a process.", "counter", vec![(String::new(), st.enriched as f64)]);
+    gauge("vigil_sentinel_incidents_created_total", "Incidents created since start.", "counter", vec![(String::new(), st.incidents_created as f64)]);
+    let summary = serde_json::to_value(s.store.lock().unwrap().summary()?).map_err(|e| ApiError(StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))?;
+    let by = |key: &str, label: &str| -> Vec<(String, f64)> {
+        summary[key].as_array().map(|a| a.iter().filter_map(|p| Some((format!("{{{label}=\"{}\"}}", p[0].as_str()?), p[1].as_f64()?))).collect()).unwrap_or_default()
+    };
+    gauge("vigil_sentinel_records_24h", "Records stored in the last 24 h, by severity.", "gauge", by("by_severity", "severity"));
+    gauge("vigil_sentinel_open_incidents", "Open incidents, by severity.", "gauge", by("open_incidents", "severity"));
+    gauge("vigil_guard_verdicts_24h", "vigil-guard decisions in the last 24 h.", "gauge", by("guard_verdicts", "verdict"));
+    gauge(
+        "vigil_heartbeat_age_seconds",
+        "Seconds since each component last wrote its heartbeat (absent = never).",
+        "gauge",
+        ["vigil-mon", "vigil-guard", "vigil-sentinel"].iter().filter_map(|n| Some((format!("{{component=\"{n}\"}}"), vigil_core::config::heartbeat_age(n)? as f64))).collect(),
+    );
+    let i = s.integrations.lock().unwrap().clone();
+    gauge(
+        "vigil_integration_events_total",
+        "Integration deliveries by integration and outcome.",
+        "counter",
+        [
+            ("webhook", "sent", i.webhook_sent),
+            ("webhook", "failed", i.webhook_failed),
+            ("syslog", "sent", i.syslog_sent),
+            ("syslog", "failed", i.syslog_failed),
+            ("crowdsec", "banned", i.crowdsec_bans),
+            ("crowdsec", "dry_run", i.crowdsec_dry_run),
+            ("crowdsec", "skipped", i.crowdsec_skipped),
+            ("queue", "dropped", i.queue_dropped),
+        ]
+        .iter()
+        .map(|(a, b, v)| (format!("{{integration=\"{a}\",outcome=\"{b}\"}}"), *v as f64))
+        .collect(),
+    );
+    Ok(([(axum::http::header::CONTENT_TYPE, "text/plain; version=0.0.4")], o).into_response())
 }

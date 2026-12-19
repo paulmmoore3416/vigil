@@ -3,6 +3,7 @@
 mod config;
 mod correlate;
 mod ingest;
+mod integrations;
 mod record;
 mod store;
 mod web;
@@ -120,6 +121,15 @@ fn main() -> Result<()> {
             println!("db       {}", cfg.db.display());
             println!("web      http://{}", cfg.listen);
             println!("rules    {} correlation rules", e.len());
+            cfg.integrations.validate()?;
+            let ic = &cfg.integrations;
+            for w in &ic.webhooks {
+                println!("webhook  {:<14} {:?} ≥{} {}", w.name, w.format, w.min_severity, if w.enabled { "enabled" } else { "disabled" });
+            }
+            if let Some(s) = &ic.syslog {
+                println!("syslog   {} {:?} {}", s.target, s.format, if s.enabled { "enabled" } else { "disabled" });
+            }
+            println!("crowdsec {}", if !ic.crowdsec.enabled { "disabled".to_string() } else if ic.crowdsec.dry_run { format!("dry-run, rules {:?}", ic.crowdsec.rules) } else { format!("ACTIVE, rules {:?}, {}", ic.crowdsec.rules, ic.crowdsec.duration) });
             for s in &cfg.sources {
                 let st = if !s.enabled { "disabled".to_string() } else if s.path.exists() { "ok".into() } else { "missing (will wait)".into() };
                 println!("source   {:<14} {:?} {} – {st}", s.name, s.format, s.path.display());
@@ -202,6 +212,16 @@ fn run(cfg: SentinelConfig, listen: Option<String>, no_web: bool) -> Result<()> 
     let rule_ids = Arc::new(engine.ids());
     tracing::info!("{} correlation rules loaded", engine.len());
     let mut ing = ingest::Ingestor::new(cfg.clone(), Store::open(&cfg.db)?, engine, true)?;
+    cfg.integrations.validate()?;
+    let int_stats = if cfg.integrations.any() {
+        let d = integrations::Dispatcher::start(cfg.integrations.clone());
+        let s = d.stats.clone();
+        ing.set_dispatcher(d);
+        tracing::info!("integrations enabled");
+        s
+    } else {
+        Default::default()
+    };
     let stats = Arc::new(Mutex::new(ingest::IngestStats::default()));
     let stats2 = stats.clone();
     let poll = Duration::from_millis(cfg.poll_ms.max(100));
@@ -241,7 +261,7 @@ fn run(cfg: SentinelConfig, listen: Option<String>, no_web: bool) -> Result<()> 
         return Ok(());
     }
     let addr = listen.unwrap_or(cfg.listen.clone());
-    let state = web::AppState { store: Arc::new(Mutex::new(Store::open(&cfg.db)?)), stats, rules: rule_ids };
+    let state = web::AppState { store: Arc::new(Mutex::new(Store::open(&cfg.db)?)), stats, rules: rule_ids, integrations: int_stats };
     let rt = tokio::runtime::Builder::new_multi_thread().worker_threads(2).enable_all().build()?;
     rt.block_on(async move {
         let listener = tokio::net::TcpListener::bind(&addr).await.with_context(|| format!("binding {addr}"))?;

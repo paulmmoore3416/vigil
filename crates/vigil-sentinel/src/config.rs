@@ -50,6 +50,8 @@ pub struct SentinelConfig {
     pub alerts: PathBuf,
     #[serde(rename = "source")]
     pub sources: Vec<Source>,
+    /// Webhooks, syslog/CEF forwarding, CrowdSec active response.
+    pub integrations: crate::integrations::IntegrationsConfig,
 }
 
 impl Default for SentinelConfig {
@@ -80,6 +82,7 @@ impl Default for SentinelConfig {
                     enabled: false,
                 },
             ],
+            integrations: Default::default(),
         }
     }
 }

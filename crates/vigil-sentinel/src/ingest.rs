@@ -32,6 +32,7 @@ pub struct Ingestor {
     tuples: HashMap<String, Record>,
     pending: VecDeque<(i64, String, Instant)>,
     alerts: Option<AlertSink>,
+    dispatcher: Option<crate::integrations::Dispatcher>,
     pub stats: IngestStats,
     last_prune: Instant,
 }
@@ -64,9 +65,14 @@ impl Ingestor {
             tuples: HashMap::new(),
             pending: VecDeque::new(),
             alerts,
+            dispatcher: None,
             stats: IngestStats::default(),
             last_prune: Instant::now() - Duration::from_secs(86_400),
         })
+    }
+
+    pub fn set_dispatcher(&mut self, d: crate::integrations::Dispatcher) {
+        self.dispatcher = Some(d);
     }
 
     /// Process one record: store → enrich → correlate.
@@ -97,6 +103,11 @@ impl Ingestor {
                 }
             }
         }
+        if let Some(d) = &self.dispatcher {
+            if r.source != "vigil-sentinel" {
+                d.send(crate::integrations::Notice::Record(Box::new(r.clone())));
+            }
+        }
         let hits = self.engine.feed(&r);
         for h in &hits {
             self.raise(h)?;
@@ -113,6 +124,19 @@ impl Ingestor {
                     let detail = format!("incident #{id} [{}] {}", h.entity, vigil_core::event::truncate(&h.summary, 300));
                     let _ = a.emit(h.severity, &format!("{} {}", h.rule_id, h.title), &detail);
                 }
+            }
+            if let Some(d) = &self.dispatcher {
+                let evidence = self.store.get_many(&h.evidence).unwrap_or_default();
+                d.send(crate::integrations::Notice::Incident {
+                    id,
+                    rule_id: h.rule_id.clone(),
+                    title: h.title.clone(),
+                    severity: h.severity,
+                    entity: h.entity.clone(),
+                    summary: h.summary.clone(),
+                    mitre: h.mitre.clone(),
+                    ips: crate::integrations::incident_ips(&h.entity, &evidence),
+                });
             }
         } else {
             self.stats.incidents_updated += 1;
