@@ -72,6 +72,9 @@ pub struct Pipeline<S: Sink> {
     pub stats: Stats,
     cache: HashMap<i32, ProcessInfo>,
     forks: HashMap<i32, i32>,
+    /// Pids that ran a program image we reported (exec seen, or running at start).
+    /// Exits of plain forks (subshells) are not reported.
+    images: std::collections::HashSet<i32>,
     hasher: HashCache,
     hash: bool,
     min_alert: Severity,
@@ -86,6 +89,7 @@ impl<S: Sink> Pipeline<S> {
             stats: Stats::default(),
             cache: HashMap::new(),
             forks: HashMap::new(),
+            images: Default::default(),
             hasher: HashCache::default(),
             hash,
             min_alert,
@@ -100,6 +104,7 @@ impl<S: Sink> Pipeline<S> {
         for pid in self.proc.pids() {
             if let Some(i) = self.proc.process_info(pid) {
                 self.cache.insert(pid, i);
+                self.images.insert(pid);
             }
         }
     }
@@ -143,6 +148,7 @@ impl<S: Sink> Pipeline<S> {
                 self.forks.remove(&pid);
                 self.hash_exe(&mut info);
                 self.cache.insert(pid, info.clone());
+                self.images.insert(pid);
                 let mut e = Event::new("vigil-mon", EventKind::ProcessExec);
                 e.parent = self.lookup(info.ppid);
                 e.process = Some(info);
@@ -151,7 +157,8 @@ impl<S: Sink> Pipeline<S> {
             Raw::Exit { pid, code } => {
                 self.forks.remove(&pid);
                 let info = self.cache.remove(&pid);
-                if code == i32::MIN {
+                let had_image = self.images.remove(&pid);
+                if code == i32::MIN || !had_image {
                     return None;
                 }
                 let mut e = Event::new("vigil-mon", EventKind::ProcessExit);
@@ -291,6 +298,10 @@ kinds = ["process_exit"]
         assert_eq!(e.rules[0].id, "R1");
         assert_eq!(p.sink.alerts.len(), 1);
         p.handle(Raw::Exit { pid: 999_999, code: 0 }).unwrap();
+        assert_eq!(p.stats.dropped_by_rules, 1);
+        // A fork that never execs produces no exit event.
+        p.handle(Raw::Fork { parent: me, child: 888_888 }).unwrap();
+        p.handle(Raw::Exit { pid: 888_888, code: 0 }).unwrap();
         assert_eq!(p.stats.dropped_by_rules, 1);
         assert_eq!(p.sink.events.len(), 1);
     }

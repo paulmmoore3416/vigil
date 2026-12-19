@@ -1,0 +1,202 @@
+# vigil-sentinel correlation rules (IDs VS-xxxx). See docs/reference/correlation-rules.md.
+# Fields: source kind severity title summary pid ppid comm exe cmdline user parent_comm
+#         proto src_ip src_port dst_ip dst_port direction path domain sha256 verdict rule_ids mitre
+
+# ------------------------------------------------------------------ single
+
+[[correlation]]
+id = "VS-0001"
+title = "High-severity detection"
+description = "Every high/critical record becomes a tracked incident. Sources already alert on their own, so no extra pop-up."
+type = "single"
+severity = "high"
+notify = false
+group_by = ["source", "title"]
+suppress_secs = 3600
+[correlation.match]
+"severity" = { any = ["high", "critical"] }
+[[correlation.exclude]]
+"title" = { prefix = ["[self-test]"] }
+
+[[correlation]]
+id = "VS-1003"
+title = "IDS alert traced to a local process"
+description = "A Suricata alert whose connection vigil-mon attributed to a specific program on this PC."
+type = "single"
+severity = "high"
+group_by = ["comm", "title"]
+mitre = ["T1071"]
+[correlation.match]
+"source" = { any = ["suricata"] }
+"comm" = { exists = true }
+"severity" = { any = ["medium", "high", "critical"] }
+
+# ------------------------------------------------------------------ sequences
+
+[[correlation]]
+id = "VS-1001"
+title = "Program from a temp directory connected to the network"
+description = "Dropper behaviour: a binary in /tmp, /var/tmp or /dev/shm runs and then talks to the network."
+type = "sequence"
+severity = "high"
+join = ["pid"]
+window_secs = 600
+mitre = ["T1105", "T1204.002"]
+[[correlation.step]]
+[correlation.step.match]
+"kind" = { any = ["process_exec"] }
+"exe" = { prefix = ["/tmp/", "/var/tmp/", "/dev/shm/"] }
+[[correlation.step]]
+[correlation.step.match]
+"kind" = { any = ["net_connect", "net_listen"] }
+
+[[correlation]]
+id = "VS-1006"
+title = "Honeypot visitor kept probing"
+description = "An address that touched a decoy service then shows up in other detections or connections."
+type = "sequence"
+severity = "high"
+join = ["src_ip"]
+window_secs = 3600
+mitre = ["T1046", "T1021"]
+[[correlation.step]]
+[correlation.step.match]
+"source" = { any = ["honeypot"] }
+[[correlation.step.exclude]]
+"title" = { prefix = ["[self-test]"] }
+[[correlation.step]]
+[correlation.step.match]
+"source" = { any = ["suricata", "crowdsec", "vigil-mon", "devices"] }
+
+[[correlation]]
+id = "VS-1007"
+title = "Malware domain lookup followed by IDS alert from the same device"
+type = "sequence"
+severity = "high"
+join = ["src_ip"]
+window_secs = 900
+mitre = ["T1071.004", "T1568"]
+[[correlation.step]]
+[correlation.step.match]
+"source" = { any = ["pihole"] }
+[[correlation.step.exclude]]
+"title" = { prefix = ["[self-test]"] }
+[[correlation.step]]
+[correlation.step.match]
+"source" = { any = ["suricata"] }
+
+[[correlation]]
+id = "VS-1009"
+title = "New LAN device touched a honeypot"
+type = "sequence"
+severity = "high"
+join = ["src_ip"]
+window_secs = 86400
+mitre = ["T1046"]
+[[correlation.step]]
+[correlation.step.match]
+"source" = { any = ["devices"] }
+[[correlation.step]]
+[correlation.step.match]
+"source" = { any = ["honeypot"] }
+
+[[correlation]]
+id = "VS-1010"
+title = "Persistence installed shortly after a blocked or audited execution"
+description = "Guard stopped (or would have stopped) something, then a service/cron/autostart entry appeared."
+type = "sequence"
+severity = "high"
+window_secs = 3600
+mitre = ["T1543", "T1053"]
+[[correlation.step]]
+[correlation.step.match]
+"source" = { any = ["vigil-guard"] }
+"verdict" = { any = ["deny", "audit"] }
+[[correlation.step]]
+[correlation.step.match]
+"rule_ids" = { regex = ["VM-300[4-7]"] }
+
+[[correlation]]
+id = "VS-1012"
+title = "Privilege change followed by account/sudo database edit"
+type = "sequence"
+severity = "high"
+window_secs = 300
+mitre = ["T1548", "T1136.001"]
+[[correlation.step]]
+[correlation.step.match]
+"kind" = { any = ["process_cred_change"] }
+[[correlation.step]]
+[correlation.step.match]
+"rule_ids" = { regex = ["VM-3002"] }
+
+# ------------------------------------------------------------------ thresholds
+
+[[correlation]]
+id = "VS-1004"
+title = "Inbound port scan"
+type = "threshold"
+severity = "medium"
+group_by = ["src_ip"]
+distinct = "dst_port"
+count = 15
+window_secs = 60
+mitre = ["T1046"]
+[correlation.match]
+"kind" = { any = ["net_connect"] }
+"direction" = { any = ["inbound"] }
+
+[[correlation]]
+id = "VS-1005"
+title = "Process fanning out to many hosts"
+description = "One program contacting a very large number of distinct addresses: scanning or worm-like spreading."
+type = "threshold"
+severity = "medium"
+group_by = ["comm"]
+distinct = "dst_ip"
+count = 100
+window_secs = 300
+mitre = ["T1046", "T1210"]
+[correlation.match]
+"kind" = { any = ["net_connect"] }
+"direction" = { any = ["outbound"] }
+[[correlation.exclude]]
+"comm" = { any = ["chromium", "chrome", "firefox", "brave", "Socket Thread", "ThreadPoolForeg", "pihole-FTL", "suricata", "tailscaled", "syncthing", "transmission-da", "qbittorrent", "steam", "jellyfin"] }
+
+[[correlation]]
+id = "VS-1008"
+title = "Repeated blocked executions"
+type = "threshold"
+severity = "high"
+group_by = ["parent_comm"]
+count = 5
+window_secs = 600
+mitre = ["T1204"]
+[correlation.match]
+"source" = { any = ["vigil-guard"] }
+"verdict" = { any = ["deny"] }
+
+[[correlation]]
+id = "VS-1011"
+title = "Active attack campaign (CrowdSec ban burst)"
+type = "threshold"
+severity = "high"
+count = 5
+window_secs = 600
+mitre = ["T1110", "T1595"]
+[correlation.match]
+"source" = { any = ["crowdsec"] }
+[[correlation.exclude]]
+"title" = { prefix = ["[self-test]"] }
+
+[[correlation]]
+id = "VS-1014"
+title = "Wi-Fi deauthentication attack"
+type = "threshold"
+severity = "high"
+count = 3
+window_secs = 300
+mitre = ["T1498"]
+[correlation.match]
+"source" = { any = ["wifi"] }
+"title" = { regex = ["(?i)deauth|disassoc"] }

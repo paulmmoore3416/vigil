@@ -67,6 +67,23 @@ fn conn_event(s_proto: &str, src: IpAddr, sport: u16, dst: IpAddr, dport: u16, d
     e
 }
 
+/// Lower bound of the kernel's ephemeral port range (default 32768).
+pub fn ephemeral_start() -> u16 {
+    std::fs::read_to_string("/proc/sys/net/ipv4/ip_local_port_range")
+        .ok()
+        .and_then(|s| s.split_whitespace().next().and_then(|x| x.parse().ok()))
+        .unwrap_or(32768)
+}
+
+/// A bound-but-unconnected UDP socket on an ephemeral port is a client socket
+/// (DNS, QUIC, WebRTC), not a service; only lower ports count as listeners.
+fn is_service_listen(s: &Socket, eph: u16) -> bool {
+    match s.proto {
+        "udp" | "udp6" => s.local_port < eph,
+        _ => true,
+    }
+}
+
 /// Is this socket an active connection worth reporting?
 fn is_conn(s: &Socket) -> bool {
     match s.proto {
@@ -85,6 +102,7 @@ pub struct Tracker {
     locals: HashSet<IpAddr>,
     locals_at: Instant,
     primed: bool,
+    eph: u16,
 }
 
 fn key(proto: &str, a: IpAddr, ap: u16, b: IpAddr, bp: u16) -> String {
@@ -105,6 +123,7 @@ impl Tracker {
             locals: local_addrs(),
             locals_at: Instant::now(),
             primed: false,
+            eph: ephemeral_start(),
         }
     }
 
@@ -148,7 +167,7 @@ impl Tracker {
                 continue;
             }
             if s.is_listen() {
-                if self.cfg.emit_listen && !(self.cfg.ignore_loopback && net::unmap(s.local).is_loopback()) {
+                if self.cfg.emit_listen && is_service_listen(s, self.eph) && !(self.cfg.ignore_loopback && net::unmap(s.local).is_loopback()) {
                     let pid = self.owners.get(&s.inode).copied();
                     out.push(conn_event(s.proto, s.local, s.local_port, s.remote, s.remote_port, "listen", Some(s.inode), pid));
                 }

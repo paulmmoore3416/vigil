@@ -1,0 +1,326 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Vigil Sentinel</title>
+<style>
+  :root {
+    --bg: #0f1115; --panel: #171a21; --panel2: #1d212a; --line: #2a2f3a; --text: #d8dee9; --dim: #8a93a6;
+    --accent: #7aa2f7; --info: #6b7280; --low: #5fb3b3; --medium: #e0af68; --high: #f7768e; --critical: #ff3b5c;
+    --ok: #9ece6a; --mono: ui-monospace, "JetBrains Mono", "Fira Code", Menlo, monospace;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; background: var(--bg); color: var(--text); font: 14px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; }
+  header { display: flex; align-items: center; gap: 24px; padding: 12px 20px; border-bottom: 1px solid var(--line); background: var(--panel); position: sticky; top: 0; z-index: 5; }
+  header h1 { font-size: 16px; margin: 0; letter-spacing: .5px; }
+  header h1 span { color: var(--accent); }
+  nav { display: flex; gap: 4px; }
+  nav button { background: none; border: 0; color: var(--dim); padding: 6px 12px; border-radius: 6px; cursor: pointer; font: inherit; }
+  nav button.active, nav button:hover { color: var(--text); background: var(--panel2); }
+  #health-dots { margin-left: auto; display: flex; gap: 12px; font-size: 12px; color: var(--dim); }
+  .dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 5px; background: var(--info); }
+  .dot.ok { background: var(--ok); } .dot.bad { background: var(--high); }
+  main { padding: 20px; max-width: 1500px; margin: 0 auto; }
+  .grid { display: grid; gap: 16px; }
+  .kpis { grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); }
+  .two { grid-template-columns: 2fr 1fr; }
+  .three { grid-template-columns: repeat(3, 1fr); }
+  @media (max-width: 1000px) { .two, .three { grid-template-columns: 1fr; } }
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 14px 16px; min-width: 0; }
+  .card h3 { margin: 0 0 10px; font-size: 12px; text-transform: uppercase; letter-spacing: .8px; color: var(--dim); font-weight: 600; }
+  .kpi .v { font-size: 28px; font-weight: 650; font-variant-numeric: tabular-nums; }
+  .kpi .s { color: var(--dim); font-size: 12px; }
+  .sev { display: inline-block; padding: 1px 7px; border-radius: 10px; font-size: 11px; font-weight: 600; text-transform: uppercase; border: 1px solid; }
+  .sev.info { color: var(--info); } .sev.low { color: var(--low); } .sev.medium { color: var(--medium); } .sev.high { color: var(--high); } .sev.critical { color: #fff; background: var(--critical); border-color: var(--critical); }
+  table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  th { text-align: left; color: var(--dim); font-weight: 600; font-size: 11px; text-transform: uppercase; letter-spacing: .6px; padding: 6px 8px; border-bottom: 1px solid var(--line); position: sticky; top: 0; background: var(--panel); }
+  td { padding: 6px 8px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  tr.click { cursor: pointer; } tr.click:hover td { background: var(--panel2); }
+  td.mono, .mono { font-family: var(--mono); font-size: 12px; }
+  td.wrap { word-break: break-word; }
+  .nowrap { white-space: nowrap; }
+  .bars .row { display: grid; grid-template-columns: 140px 1fr 60px; gap: 8px; align-items: center; margin: 4px 0; font-size: 13px; }
+  .bars .bar { height: 8px; background: var(--accent); border-radius: 4px; opacity: .8; }
+  .bars .lbl { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .bars .n { text-align: right; color: var(--dim); font-variant-numeric: tabular-nums; }
+  .searchbar { display: flex; gap: 8px; margin-bottom: 12px; }
+  input[type=text], textarea { flex: 1; background: var(--panel2); color: var(--text); border: 1px solid var(--line); border-radius: 8px; padding: 9px 12px; font: 13px var(--mono); }
+  button.btn { background: var(--accent); color: #0b0d12; border: 0; border-radius: 8px; padding: 8px 14px; font-weight: 600; cursor: pointer; }
+  button.btn.ghost { background: var(--panel2); color: var(--text); border: 1px solid var(--line); }
+  button.btn:disabled { opacity: .5; cursor: default; }
+  .chips { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 12px; }
+  .chip { background: var(--panel2); border: 1px solid var(--line); color: var(--dim); border-radius: 14px; padding: 3px 10px; font: 12px var(--mono); cursor: pointer; }
+  .chip:hover { color: var(--text); }
+  .muted { color: var(--dim); }
+  .err { color: var(--high); font-family: var(--mono); font-size: 12px; margin: 6px 0; }
+  .scroll { max-height: 62vh; overflow: auto; }
+  #drawer { position: fixed; top: 0; right: 0; width: min(760px, 100vw); height: 100vh; background: var(--panel); border-left: 1px solid var(--line); transform: translateX(100%); transition: transform .18s; z-index: 10; display: flex; flex-direction: column; }
+  #drawer.open { transform: none; box-shadow: -20px 0 40px rgba(0,0,0,.4); }
+  #drawer .head { display: flex; align-items: center; gap: 10px; padding: 14px 18px; border-bottom: 1px solid var(--line); }
+  #drawer .head h2 { font-size: 15px; margin: 0; flex: 1; }
+  #drawer .body { padding: 16px 18px; overflow: auto; flex: 1; }
+  dl.kv { display: grid; grid-template-columns: 130px 1fr; gap: 4px 12px; margin: 0 0 14px; font-size: 13px; }
+  dl.kv dt { color: var(--dim); } dl.kv dd { margin: 0; word-break: break-word; font-family: var(--mono); font-size: 12px; }
+  pre { background: var(--bg); border: 1px solid var(--line); border-radius: 8px; padding: 10px; overflow: auto; font: 12px var(--mono); max-height: 40vh; }
+  .timeline-ev { border-left: 2px solid var(--line); padding: 4px 0 8px 12px; margin-left: 6px; position: relative; }
+  .timeline-ev::before { content: ""; position: absolute; left: -6px; top: 9px; width: 10px; height: 10px; border-radius: 50%; background: var(--accent); }
+  .timeline-ev.sev-high::before, .timeline-ev.sev-critical::before { background: var(--high); }
+  .timeline-ev.sev-medium::before { background: var(--medium); }
+  svg text { fill: var(--dim); font-size: 10px; }
+  .legend { display: flex; gap: 12px; font-size: 11px; color: var(--dim); margin-top: 6px; }
+  .legend i { display: inline-block; width: 9px; height: 9px; border-radius: 2px; margin-right: 4px; vertical-align: -1px; }
+  .hidden { display: none !important; }
+  .pager { display: flex; gap: 8px; align-items: center; margin-top: 10px; color: var(--dim); font-size: 12px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>VIGIL <span>SENTINEL</span></h1>
+  <nav id="tabs">
+    <button data-view="overview" class="active">Overview</button>
+    <button data-view="incidents">Incidents</button>
+    <button data-view="hunt">Hunt</button>
+    <button data-view="rules">Rules</button>
+    <button data-view="health">Health</button>
+  </nav>
+  <div id="health-dots"></div>
+</header>
+
+<main>
+  <section id="view-overview">
+    <div class="grid kpis" id="kpis"></div>
+    <div class="grid two" style="margin-top:16px">
+      <div class="card"><h3>Activity – last 24 h (by severity)</h3><div id="timeline"></div>
+        <div class="legend"><span><i style="background:var(--info)"></i>info</span><span><i style="background:var(--low)"></i>low</span><span><i style="background:var(--medium)"></i>medium</span><span><i style="background:var(--high)"></i>high</span><span><i style="background:var(--critical)"></i>critical</span></div>
+      </div>
+      <div class="card"><h3>Records by source (24 h)</h3><div class="bars" id="by-source"></div></div>
+    </div>
+    <div class="grid three" style="margin-top:16px">
+      <div class="card"><h3>Processes using the network</h3><div class="bars" id="top-proc"></div></div>
+      <div class="card"><h3>Top remote addresses</h3><div class="bars" id="top-ip"></div></div>
+      <div class="card"><h3>Open incidents</h3><div id="ov-incidents"></div></div>
+    </div>
+    <div class="card" style="margin-top:16px"><h3>Recent medium+ records</h3><div class="scroll"><table id="recent"></table></div></div>
+  </section>
+
+  <section id="view-incidents" class="hidden">
+    <div class="chips" id="inc-filter">
+      <span class="chip" data-s="open">open</span><span class="chip" data-s="acknowledged">acknowledged</span><span class="chip" data-s="closed">closed</span><span class="chip" data-s="all">all</span>
+    </div>
+    <div class="card"><div class="scroll"><table id="inc-table"></table></div></div>
+  </section>
+
+  <section id="view-hunt" class="hidden">
+    <form class="searchbar" id="hunt-form">
+      <input type="text" id="q" placeholder='e.g.  severity>=medium since:24h   ·   comm:bash dir:outbound   ·   source:suricata ip:192.168.1.20' autocomplete="off" spellcheck="false">
+      <button class="btn" type="submit">Search</button>
+    </form>
+    <div class="chips" id="examples"></div>
+    <div id="hunt-err" class="err"></div>
+    <div class="card"><div class="scroll"><table id="hunt-table"></table></div>
+      <div class="pager"><button class="btn ghost" id="prev">◀</button><span id="page-info"></span><button class="btn ghost" id="next">▶</button></div>
+    </div>
+  </section>
+
+  <section id="view-rules" class="hidden">
+    <div class="card"><h3>Correlation rules</h3><table id="rules-table"></table></div>
+  </section>
+
+  <section id="view-health" class="hidden">
+    <div class="grid two">
+      <div class="card"><h3>Components</h3><table id="health-table"></table></div>
+      <div class="card"><h3>Ingest</h3><div id="ingest"></div></div>
+    </div>
+  </section>
+</main>
+
+<aside id="drawer"><div class="head"><h2 id="d-title"></h2><button class="btn ghost" id="d-close">✕</button></div><div class="body" id="d-body"></div></aside>
+
+<script>
+"use strict";
+// ---------------------------------------------------------------- helpers
+// Every value from the API is attacker-influenced (command lines, file names,
+// IDS signatures). Never use innerHTML with unescaped data: always esc().
+const esc = (v) => String(v ?? "").replace(/[&<>"'`]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;","`":"&#96;"}[c]));
+const $ = (s) => document.querySelector(s);
+const fmtTs = (ms) => { const d = new Date(ms); return d.toLocaleDateString(undefined,{month:"2-digit",day:"2-digit"}) + " " + d.toLocaleTimeString(undefined,{hour12:false}); };
+const sev = (s) => `<span class="sev ${esc(s)}">${esc(s)}</span>`;
+const SEVS = ["info","low","medium","high","critical"];
+const COLORS = ["var(--info)","var(--low)","var(--medium)","var(--high)","var(--critical)"];
+async function api(path, opts) {
+  const r = await fetch(path, opts);
+  const j = await r.json().catch(() => ({error: r.statusText}));
+  if (!r.ok) throw new Error(j.error || r.statusText);
+  return j;
+}
+function bars(el, pairs, onclick) {
+  const max = Math.max(1, ...pairs.map(p => p[1]));
+  el.innerHTML = pairs.length ? pairs.map(([k, n]) =>
+    `<div class="row" ${onclick ? `style="cursor:pointer" data-k="${esc(k)}"` : ""}><span class="lbl mono" title="${esc(k)}">${esc(k)}</span><div><div class="bar" style="width:${(100*n/max).toFixed(1)}%"></div></div><span class="n">${n.toLocaleString()}</span></div>`).join("")
+    : `<div class="muted">nothing yet</div>`;
+  if (onclick) el.querySelectorAll(".row").forEach(r => r.onclick = () => onclick(r.dataset.k));
+}
+function recordRows(table, recs) {
+  table.innerHTML = `<tr><th>Time</th><th>Sev</th><th>Source</th><th>Kind</th><th>Summary</th></tr>` +
+    recs.map(r => `<tr class="click" data-id="${r.id}"><td class="nowrap mono">${esc(fmtTs(r.ts))}</td><td>${sev(r.severity)}</td><td class="nowrap">${esc(r.source)}</td><td class="nowrap mono">${esc(r.kind)}</td><td class="wrap">${esc(r.summary)}${r.rule_ids?.length ? ` <span class="muted mono">[${esc(r.rule_ids.join(","))}]</span>` : ""}</td></tr>`).join("");
+  table.querySelectorAll("tr.click").forEach(tr => tr.onclick = () => showRecord(+tr.dataset.id));
+}
+
+// ---------------------------------------------------------------- navigation
+let current = "overview";
+function show(view) {
+  current = view;
+  document.querySelectorAll("#tabs button").forEach(b => b.classList.toggle("active", b.dataset.view === view));
+  document.querySelectorAll("main > section").forEach(s => s.classList.toggle("hidden", s.id !== "view-" + view));
+  location.hash = view;
+  refresh();
+}
+document.querySelectorAll("#tabs button").forEach(b => b.onclick = () => show(b.dataset.view));
+
+// ---------------------------------------------------------------- overview
+async function loadOverview() {
+  const [s, inc, recent] = await Promise.all([api("/api/summary"), api("/api/incidents?status=open"), api("/api/search?" + new URLSearchParams({q: "severity>=medium since:24h", limit: 25}))]);
+  const openBy = Object.fromEntries(s.open_incidents);
+  const openTotal = s.open_incidents.reduce((a, b) => a + b[1], 0);
+  const verdict = Object.fromEntries(s.guard_verdicts);
+  const k = (label, v, sub, onclick) => `<div class="card kpi" ${onclick ? `style="cursor:pointer" onclick="${onclick}"` : ""}><h3>${label}</h3><div class="v">${v}</div><div class="s">${sub}</div></div>`;
+  $("#kpis").innerHTML =
+    k("Open incidents", openTotal, SEVS.slice().reverse().filter(x => openBy[x]).map(x => `${openBy[x]} ${x}`).join(" · ") || "all quiet", "show('incidents')") +
+    k("Records · 24 h", s.last_24h.toLocaleString(), `${s.total_records.toLocaleString()} stored`) +
+    k("High+ · 24 h", (s.by_severity.filter(x => x[0] === "high" || x[0] === "critical").reduce((a, b) => a + b[1], 0)).toLocaleString(), "records rated high or critical", "hunt('severity>=high since:24h')") +
+    k("Guard blocks · 24 h", (verdict.deny || 0), `${verdict.audit || 0} audit-only`, "hunt('source:vigil-guard since:24h')");
+  // timeline (stacked SVG bars)
+  const W = 760, H = 150, pad = 24, n = s.timeline.length, bw = (W - pad) / n;
+  const max = Math.max(1, ...s.timeline.map(b => b[1].reduce((a, c) => a + c, 0)));
+  let svg = `<svg viewBox="0 0 ${W} ${H + 18}" width="100%" preserveAspectRatio="none">`;
+  s.timeline.forEach(([t, counts], i) => {
+    let y = H;
+    counts.forEach((c, si) => { if (!c) return; const h = Math.max(1, (H - 8) * c / max); y -= h;
+      svg += `<rect x="${pad + i * bw + 1}" y="${y}" width="${bw - 2}" height="${h}" fill="${COLORS[si]}"><title>${esc(new Date(t).getHours() + ":00 – " + c + " " + SEVS[si])}</title></rect>`; });
+    if (i % 3 === 0) svg += `<text x="${pad + i * bw}" y="${H + 14}">${new Date(t).getHours()}:00</text>`;
+  });
+  svg += `<text x="0" y="10">${max}</text></svg>`;
+  $("#timeline").innerHTML = svg;
+  bars($("#by-source"), s.by_source, (k) => hunt(`source:${k} since:24h`));
+  bars($("#top-proc"), s.top_processes_net, (k) => hunt(`comm:${k} kind:net_connect since:24h`));
+  bars($("#top-ip"), s.top_remote_ips, (k) => hunt(`ip:${k} since:24h`));
+  $("#ov-incidents").innerHTML = inc.incidents.slice(0, 8).map(i => `<div style="margin:6px 0;cursor:pointer" data-id="${i.id}">${sev(i.severity)} <span class="mono muted">${esc(i.rule_id)}</span> ${esc(i.title)} <span class="muted">×${i.count}</span><div class="muted mono" style="font-size:11px;margin-left:4px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(i.entity)}</div></div>`).join("") || `<div class="muted">no open incidents</div>`;
+  $("#ov-incidents").querySelectorAll("[data-id]").forEach(d => d.onclick = () => showIncident(+d.dataset.id));
+  recordRows($("#recent"), recent.records);
+}
+
+// ---------------------------------------------------------------- incidents
+let incStatus = "open";
+document.querySelectorAll("#inc-filter .chip").forEach(c => c.onclick = () => { incStatus = c.dataset.s; loadIncidents(); });
+async function loadIncidents() {
+  document.querySelectorAll("#inc-filter .chip").forEach(c => c.style.color = c.dataset.s === incStatus ? "var(--text)" : "");
+  const j = await api("/api/incidents?status=" + encodeURIComponent(incStatus));
+  $("#inc-table").innerHTML = `<tr><th>#</th><th>Sev</th><th>Status</th><th>Rule</th><th>Title</th><th>Entity</th><th>Count</th><th>Last seen</th></tr>` +
+    j.incidents.map(i => `<tr class="click" data-id="${i.id}"><td class="mono">${i.id}</td><td>${sev(i.severity)}</td><td>${esc(i.status)}</td><td class="mono nowrap">${esc(i.rule_id)}</td><td class="wrap">${esc(i.title)}</td><td class="mono wrap">${esc(i.entity)}</td><td>${i.count}</td><td class="mono nowrap">${esc(fmtTs(i.last_ts))}</td></tr>`).join("");
+  $("#inc-table").querySelectorAll("tr.click").forEach(tr => tr.onclick = () => showIncident(+tr.dataset.id));
+}
+async function setStatus(id, status) {
+  const note = $("#inc-note")?.value || null;
+  await api(`/api/incidents/${id}`, {method: "POST", headers: {"Content-Type": "application/json", "X-Vigil": "1"}, body: JSON.stringify({status, note})});
+  showIncident(id); refresh();
+}
+async function showIncident(id) {
+  const j = await api(`/api/incidents/${id}`); const i = j.incident;
+  openDrawer(`Incident #${i.id} — ${i.title}`, `
+    <dl class="kv"><dt>Severity</dt><dd>${sev(i.severity)}</dd><dt>Status</dt><dd>${esc(i.status)}</dd><dt>Rule</dt><dd>${esc(i.rule_id)}</dd>
+    <dt>Entity</dt><dd>${esc(i.entity)}</dd><dt>Occurrences</dt><dd>${i.count}</dd><dt>First / last</dt><dd>${esc(fmtTs(i.first_ts))} → ${esc(fmtTs(i.last_ts))}</dd>
+    <dt>MITRE ATT&amp;CK</dt><dd>${i.mitre.map(t => `<a style="color:var(--accent)" target="_blank" rel="noopener noreferrer" href="https://attack.mitre.org/techniques/${esc(t.replace(".", "/"))}/">${esc(t)}</a>`).join(" ") || "–"}</dd>
+    ${i.note ? `<dt>Note</dt><dd>${esc(i.note)}</dd>` : ""}</dl>
+    <p>${esc(i.summary)}</p>
+    <div class="searchbar"><input type="text" id="inc-note" placeholder="note (optional)"></div>
+    <div style="display:flex;gap:8px;margin-bottom:16px">
+      <button class="btn" onclick="setStatus(${i.id},'acknowledged')">Acknowledge</button>
+      <button class="btn ghost" onclick="setStatus(${i.id},'closed')">Close</button>
+      <button class="btn ghost" onclick="setStatus(${i.id},'open')">Reopen</button></div>
+    <h3 class="muted" style="font-size:12px;text-transform:uppercase">Evidence (${j.evidence.length})</h3>
+    ${j.evidence.map(r => `<div class="timeline-ev sev-${esc(r.severity)}" style="cursor:pointer" data-id="${r.id}"><div class="mono muted">${esc(fmtTs(r.ts))} · ${esc(r.source)} · ${esc(r.kind)}</div><div>${esc(r.summary)}</div></div>`).join("")}`);
+  $("#d-body").querySelectorAll(".timeline-ev").forEach(d => d.onclick = () => showRecord(+d.dataset.id));
+}
+
+// ---------------------------------------------------------------- hunt
+const EXAMPLES = ["severity>=medium since:24h", "source:vigil-guard verdict:deny", "kind:net_connect dir:outbound -comm:chromium since:1h", "kind:process_exec exe:/tmp/*", "source:suricata comm:*", "rule:VM-", "mitre:T1059", "kind:file_* since:24h", "source:honeypot", "source:pihole"];
+$("#examples").innerHTML = EXAMPLES.map(e => `<span class="chip">${esc(e)}</span>`).join("");
+$("#examples").querySelectorAll(".chip").forEach(c => c.onclick = () => hunt(c.textContent));
+let offset = 0; const PAGE = 100;
+function hunt(q) { $("#q").value = q; offset = 0; if (current !== "hunt") show("hunt"); else loadHunt(); }
+$("#hunt-form").onsubmit = (e) => { e.preventDefault(); offset = 0; loadHunt(); };
+$("#prev").onclick = () => { offset = Math.max(0, offset - PAGE); loadHunt(); };
+$("#next").onclick = () => { offset += PAGE; loadHunt(); };
+async function loadHunt() {
+  $("#hunt-err").textContent = "";
+  try {
+    const j = await api("/api/search?" + new URLSearchParams({q: $("#q").value, limit: PAGE, offset}));
+    recordRows($("#hunt-table"), j.records);
+    $("#page-info").textContent = j.count ? `${offset + 1}–${offset + j.records.length} of ${j.count.toLocaleString()}` : "no matches";
+    $("#prev").disabled = offset === 0; $("#next").disabled = offset + PAGE >= j.count;
+  } catch (e) { $("#hunt-err").textContent = e.message; }
+}
+
+// ---------------------------------------------------------------- record + process story
+async function showRecord(id) {
+  const r = await api(`/api/record/${id}`);
+  const fields = ["source","kind","title","pid","ppid","comm","parent_comm","exe","cmdline","user","sha256","proto","src_ip","src_port","dst_ip","dst_port","direction","path","domain","verdict","rule_ids","mitre","host"];
+  openDrawer(`Record #${r.id} — ${r.kind}`, `
+    <p>${sev(r.severity)} <span class="mono muted">${esc(fmtTs(r.ts))}</span></p><p>${esc(r.summary)}</p>
+    <dl class="kv">${fields.filter(f => r[f] !== undefined && r[f] !== null && !(Array.isArray(r[f]) && !r[f].length)).map(f => `<dt>${f}</dt><dd>${esc(Array.isArray(r[f]) ? r[f].join(", ") : r[f])}</dd>`).join("")}</dl>
+    <div style="display:flex;gap:8px;margin-bottom:12px;flex-wrap:wrap">
+      ${r.pid ? `<button class="btn" id="story-btn">Process story (pid ${r.pid})</button>` : ""}
+      ${r.dst_ip ? `<button class="btn ghost" onclick="hunt('ip:${esc(r.dst_ip)}');closeDrawer()">All with ${esc(r.dst_ip)}</button>` : ""}
+      ${r.sha256 ? `<button class="btn ghost" onclick="hunt('sha256:${esc(r.sha256)}');closeDrawer()">Same binary</button>` : ""}
+    </div>
+    <div id="story"></div>
+    <h3 class="muted" style="font-size:12px;text-transform:uppercase">Raw</h3><pre>${esc(JSON.stringify(r.raw, null, 2))}</pre>`);
+  if (r.pid) $("#story-btn").onclick = () => loadStory(r.pid, r.ts);
+}
+async function loadStory(pid, ts) {
+  const j = await api("/api/story?" + new URLSearchParams({pid, ts, window_secs: 1800}));
+  $("#story").innerHTML = `<h3 class="muted" style="font-size:12px;text-transform:uppercase">Process story: pid ${pid} and its children, ±30 min (${j.records.length})</h3>` +
+    (j.records.map(r => `<div class="timeline-ev sev-${esc(r.severity)}" style="cursor:pointer" data-id="${r.id}"><div class="mono muted">${esc(fmtTs(r.ts))} · ${esc(r.kind)} · pid ${esc(r.pid)}</div><div>${esc(r.summary)}</div></div>`).join("") || `<div class="muted">nothing else recorded</div>`);
+  $("#story").querySelectorAll(".timeline-ev").forEach(d => d.onclick = () => showRecord(+d.dataset.id));
+}
+
+// ---------------------------------------------------------------- rules + health
+async function loadRules() {
+  const j = await api("/api/rules");
+  $("#rules-table").innerHTML = `<tr><th>ID</th><th>Sev</th><th>Type</th><th>Window</th><th>Title</th><th>MITRE</th></tr>` +
+    j.rules.map(r => `<tr><td class="mono">${esc(r.id)}</td><td>${sev(r.severity)}</td><td>${esc(r.type)}</td><td>${esc(r.window_secs)}s</td><td><b>${esc(r.title)}</b><div class="muted">${esc(r.description)}</div></td><td class="mono">${esc((r.mitre || []).join(", "))}</td></tr>`).join("");
+}
+async function loadHealth() {
+  const h = await api("/api/health");
+  const rows = Object.entries(h.heartbeat_age_secs);
+  const st = (age) => age === null ? ["", "not running / no heartbeat"] : age < 60 ? ["ok", `alive (${age}s ago)`] : ["bad", `stale (${age}s ago)`];
+  $("#health-dots").innerHTML = rows.map(([n, a]) => `<span title="${esc(st(a)[1])}"><i class="dot ${st(a)[0]}"></i>${esc(n.replace("vigil-", ""))}</span>`).join("");
+  if (current === "health") {
+    $("#health-table").innerHTML = `<tr><th>Component</th><th>State</th></tr>` + rows.map(([n, a]) => `<tr><td class="mono">${esc(n)}</td><td><i class="dot ${st(a)[0]}"></i>${esc(st(a)[1])}</td></tr>`).join("");
+    const i = h.ingest;
+    $("#ingest").innerHTML = `<dl class="kv"><dt>Correlation rules</dt><dd>${h.correlation_rules}</dd><dt>Enriched alerts</dt><dd>${i.enriched}</dd><dt>Incidents created</dt><dd>${i.incidents_created}</dd><dt>Incidents updated</dt><dd>${i.incidents_updated}</dd><dt>Parse errors</dt><dd>${i.parse_errors}</dd></dl>` +
+      `<div class="bars" id="ing-bars"></div>`;
+    bars($("#ing-bars"), Object.entries(i.ingested).sort((a, b) => b[1] - a[1]));
+  }
+}
+
+// ---------------------------------------------------------------- drawer + refresh
+function openDrawer(title, html) { $("#d-title").textContent = title; $("#d-body").innerHTML = html; $("#drawer").classList.add("open"); }
+function closeDrawer() { $("#drawer").classList.remove("open"); }
+$("#d-close").onclick = closeDrawer;
+document.addEventListener("keydown", e => { if (e.key === "Escape") closeDrawer(); if (e.key === "/" && document.activeElement.tagName !== "INPUT") { e.preventDefault(); show("hunt"); $("#q").focus(); } });
+async function refresh() {
+  try {
+    loadHealth();
+    if (current === "overview") await loadOverview();
+    if (current === "incidents") await loadIncidents();
+    if (current === "hunt") await loadHunt();
+    if (current === "rules") await loadRules();
+  } catch (e) { console.error(e); }
+}
+show((location.hash || "#overview").slice(1));
+setInterval(() => { if (!$("#drawer").classList.contains("open") && current !== "hunt") refresh(); }, 15000);
+</script>
+</body>
+</html>

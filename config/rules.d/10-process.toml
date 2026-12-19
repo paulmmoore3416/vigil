@@ -12,15 +12,15 @@ mitre = ["T1059.004", "T1071"]
 [[rule.any_of]]
 "process.cmdline" = { regex = [
   "/dev/(tcp|udp)/[^ ]+/[0-9]+",
-  "\\bn(c|cat|etcat)\\b.*\\s-(e|c)\\s",
-  "\\bncat\\b.*--(exec|sh-exec)",
-  "\\bsocat\\b.*\\bexec:",
+  "\\bn(c|cat|etcat)\\b[^;&|\\n]*\\s-(e|c)\\s",
+  "\\bncat\\b[^;&|\\n]*--(exec|sh-exec)",
+  "\\bsocat\\b[^;&|\\n]*\\bexec:",
   "\\b(ba|z|da)?sh\\s+-i\\s*[<>]&",
   "python[0-9.]*\\s+-c\\s+.*socket.*(subprocess|pty|os\\.dup2)",
   "perl\\s+-e\\s+.*(socket|Socket).*exec",
   "php\\s+-r\\s+.*fsockopen",
   "ruby\\s+-rsocket",
-  "mkfifo\\s+.*\\bn(c|cat)\\b",
+  "mkfifo\\s+[^|\\n]*\\|?[^;&|\\n]*\\bn(c|cat)\\b",
 ] }
 
 [[rule]]
@@ -155,7 +155,7 @@ severity = "medium"
 kinds = ["process_exec"]
 mitre = ["T1070.003"]
 [rule.match]
-"process.cmdline" = { regex = ["history\\s+-c", "HISTFILE=/dev/null", "unset\\s+HISTFILE", "\\brm\\b.*\\.(bash|zsh)_history", "ln\\s+-sf?\\s+/dev/null\\s+\\S*_history", "HISTSIZE=0"] }
+"process.cmdline" = { regex = ["history\\s+-c", "HISTFILE=/dev/null", "unset\\s+HISTFILE", "\\brm\\b[^;&|\\n]*\\.(bash|zsh)_history", "ln\\s+-sf?\\s+/dev/null\\s+\\S*_history", "HISTSIZE=0"] }
 
 [[rule]]
 id = "VM-1014"
@@ -164,7 +164,7 @@ severity = "high"
 kinds = ["process_exec"]
 mitre = ["T1070.002"]
 [rule.match]
-"process.cmdline" = { regex = ["\\b(shred|rm|truncate|unlink)\\b.*\\s/var/log/", "journalctl\\s+.*--vacuum", "journalctl\\s+.*--rotate.*--vacuum", ">\\s*/var/log/(auth|secure|wtmp|btmp|lastlog|audit)"] }
+"process.cmdline" = { regex = ["\\b(shred|rm|truncate|unlink)\\b[^;&|\\n]*\\s/var/log/", "journalctl\\s+[^;&|\\n]*--vacuum", ">\\s*/var/log/(auth|secure|wtmp|btmp|lastlog|audit)"] }
 [[rule.exclude]]
 "parent.comm" = { any = ["logrotate"] }
 
@@ -180,7 +180,7 @@ mitre = ["T1562.001", "T1562.004"]
   "\\bufw\\s+disable",
   "\\biptables\\s+(-t\\s+\\S+\\s+)?-F",
   "\\bnft\\s+flush\\s+ruleset",
-  "systemctl\\s+(stop|disable|mask|kill)\\s+.*\\b(ufw|crowdsec|crowdsec-firewall-bouncer|suricata|auditd|vigil-[a-z]+|netguard-[a-z]+|apparmor)\\b",
+  "systemctl\\s+(stop|disable|mask|kill)\\s+[^;&|\\n]*\\b(ufw|crowdsec|crowdsec-firewall-bouncer|suricata|auditd|vigil-[a-z]+|netguard-[a-z]+|apparmor)\\b",
   "\\bsetenforce\\s+0",
   "auditctl\\s+-[De]\\s*0?",
 ] }
@@ -214,6 +214,6 @@ severity = "medium"
 kinds = ["process_exec"]
 mitre = ["T1003.008", "T1552.004"]
 [rule.match]
-"process.cmdline" = { regex = ["\\b(cat|less|more|head|tail|strings|base64|xxd|cp|scp|curl|nc)\\b.*(/etc/shadow|/etc/gshadow|id_rsa|id_ed25519|id_ecdsa|\\.aws/credentials|\\.kube/config|\\.docker/config\\.json)"] }
+"process.cmdline" = { regex = ["\\b(cat|less|more|head|tail|strings|base64|xxd|cp|scp|curl|nc)\\b[^;&|\\n]*(/etc/shadow|/etc/gshadow|id_rsa|id_ed25519|id_ecdsa|\\.aws/credentials|\\.kube/config|\\.docker/config\\.json)"] }
 [[rule.exclude]]
 "process.cmdline" = { contains = [".pub"] }

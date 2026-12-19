@@ -284,13 +284,42 @@ pub fn lookup<'a>(root: &'a Value, path: &str) -> Vec<&'a Value> {
     }
 }
 
+/// A compiled `match` / `any_of` / `exclude` triple that can be evaluated
+/// against any JSON value – reused by vigil-sentinel for correlation steps.
+#[derive(Debug, Clone, Default)]
+pub struct Matcher {
+    matches: Vec<(String, CCond)>,
+    any_of: Vec<Vec<(String, CCond)>>,
+    exclude: Vec<Vec<(String, CCond)>>,
+}
+
+impl Matcher {
+    pub fn compile(
+        matches: &BTreeMap<String, Cond>,
+        any_of: &[BTreeMap<String, Cond>],
+        exclude: &[BTreeMap<String, Cond>],
+    ) -> Result<Self> {
+        Ok(Matcher {
+            matches: compile_block(matches)?,
+            any_of: any_of.iter().map(compile_block).collect::<Result<Vec<_>>>().context("any_of")?,
+            exclude: exclude.iter().map(compile_block).collect::<Result<Vec<_>>>().context("exclude")?,
+        })
+    }
+
+    /// True if all `match` conditions hold, one `any_of` block (if any) holds,
+    /// and no `exclude` block holds.
+    pub fn is_match(&self, v: &Value) -> bool {
+        block_matches(&self.matches, v)
+            && (self.any_of.is_empty() || self.any_of.iter().any(|b| block_matches(b, v)))
+            && !self.exclude.iter().any(|b| block_matches(b, v))
+    }
+}
+
 /// A compiled rule.
 #[derive(Debug, Clone)]
 pub struct Rule {
     pub def: RuleDef,
-    matches: Vec<(String, CCond)>,
-    any_of: Vec<Vec<(String, CCond)>>,
-    exclude: Vec<Vec<(String, CCond)>>,
+    matcher: Matcher,
 }
 
 fn compile_block(b: &BTreeMap<String, Cond>) -> Result<Vec<(String, CCond)>> {
@@ -306,29 +335,15 @@ impl Rule {
         if def.id.trim().is_empty() {
             bail!("rule with empty id");
         }
-        let matches = compile_block(&def.matches).with_context(|| format!("rule {}", def.id))?;
-        let any_of = def
-            .any_of
-            .iter()
-            .map(compile_block)
-            .collect::<Result<Vec<_>>>()
-            .with_context(|| format!("rule {} any_of", def.id))?;
-        let exclude = def
-            .exclude
-            .iter()
-            .map(compile_block)
-            .collect::<Result<Vec<_>>>()
-            .with_context(|| format!("rule {} exclude", def.id))?;
-        Ok(Rule { def, matches, any_of, exclude })
+        let matcher = Matcher::compile(&def.matches, &def.any_of, &def.exclude).with_context(|| format!("rule {}", def.id))?;
+        Ok(Rule { def, matcher })
     }
 
     /// Test against a pre-computed JSON value of the event.
     pub fn matches_value(&self, kind: EventKind, v: &Value) -> bool {
         self.def.enabled
             && (self.def.kinds.is_empty() || self.def.kinds.contains(&kind))
-            && block_matches(&self.matches, v)
-            && (self.any_of.is_empty() || self.any_of.iter().any(|b| block_matches(b, v)))
-            && !self.exclude.iter().any(|b| block_matches(b, v))
+            && self.matcher.is_match(v)
     }
 
     pub fn matches(&self, e: &Event) -> bool {
