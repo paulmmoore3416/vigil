@@ -1,7 +1,24 @@
 [package]
 name = "vigil-laps"
+description = "LAPS for Linux: scheduled rotation of local/service account passwords, escrowed with age public-key encryption, retrieval auditing and post-use rotation"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
+rust-version.workspace = true
 
 [dependencies]
+vigil-core.workspace = true
+anyhow.workspace = true
+clap.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+toml.workspace = true
+chrono.workspace = true
+age.workspace = true
+rand.workspace = true
+tracing.workspace = true
+tracing-subscriber.workspace = true
+libc.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true
