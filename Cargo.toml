@@ -1,0 +1,48 @@
+[workspace]
+resolver = "2"
+members = [
+    "crates/vigil-core",
+    "crates/vigil-top",
+    "crates/vigil-mon",
+    "crates/vigil-guard",
+    "crates/vigil-sentinel",
+    "crates/vigil-laps",
+    "crates/vigil",
+]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+license = "MIT OR Apache-2.0"
+rust-version = "1.85"
+
+[workspace.dependencies]
+vigil-core = { path = "crates/vigil-core" }
+anyhow = "1"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+toml = "0.9"
+clap = { version = "4", features = ["derive", "env"] }
+clap_complete = "4"
+clap_mangen = "0.2"
+chrono = { version = "0.4", default-features = false, features = ["clock", "serde", "std"] }
+libc = "0.2"
+sha2 = "0.10"
+hex = "0.4"
+regex = "1"
+globset = "0.4"
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter", "fmt"] }
+ratatui = "0.30"
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "sync", "time", "signal", "fs", "io-util"] }
+axum = "0.8"
+rusqlite = { version = "0.37", features = ["bundled"] }
+age = { version = "0.11", features = ["armor"] }
+rand = "0.9"
+tempfile = "3"
+
+[profile.release]
+lto = "thin"
+codegen-units = 1
+strip = true
+panic = "abort"

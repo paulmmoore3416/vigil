@@ -1,0 +1,17 @@
+[package]
+name = "vigil-top"
+description = "Process Explorer-style terminal UI: process tree, per-process files/sockets/modules, network view, suspicion highlighting"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+vigil-core.workspace = true
+anyhow.workspace = true
+clap.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+ratatui.workspace = true
+libc.workspace = true
+chrono.workspace = true
