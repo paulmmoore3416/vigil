@@ -1,0 +1,30 @@
+# vigil-mon kernel rules. IDs VM-4xxx.
+
+[[rule]]
+id = "VM-4001"
+title = "Kernel module loaded"
+description = "Expected when plugging in new hardware; unexpected modules can be rootkits."
+severity = "medium"
+kinds = ["module_change"]
+mitre = ["T1547.006", "T1014"]
+[rule.match]
+"message" = { prefix = ["loaded "] }
+
+[[rule]]
+id = "VM-4002"
+title = "Kernel module unloaded"
+severity = "info"
+action = "log"
+kinds = ["module_change"]
+[rule.match]
+"message" = { prefix = ["unloaded "] }
+
+[[rule]]
+id = "VM-4003"
+title = "Sensor degraded"
+description = "A vigil-mon sensor lost events or fell back to a weaker backend."
+severity = "low"
+action = "log"
+kinds = ["sensor_status"]
+[rule.match]
+"severity" = { any = ["low", "medium", "high"] }

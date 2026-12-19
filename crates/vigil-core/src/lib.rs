@@ -9,6 +9,7 @@
 //! * [`output`] – rotating JSONL sinks and the NetGuard alert bridge.
 //! * [`hash`] – cached SHA-256 of executables.
 //! * [`users`] – uid → user-name resolution.
+//! * [`signals`] – SIGTERM/SIGHUP flags for daemons.
 //! * [`config`] – TOML config loading helpers and well-known paths.
 
 pub mod config;
@@ -18,6 +19,7 @@ pub mod net;
 pub mod output;
 pub mod procfs;
 pub mod rules;
+pub mod signals;
 pub mod users;
 
 pub use event::{Event, EventKind, Severity};

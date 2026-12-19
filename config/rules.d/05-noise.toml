@@ -1,0 +1,21 @@
+# Noise suppression for vigil-mon. `action = "drop"` removes the event entirely.
+# Keep this file small and specific: every drop rule is a blind spot.
+
+[[rule]]
+id = "VN-0001"
+title = "Pi-hole upstream DNS lookups"
+description = "pihole-FTL forwards every LAN DNS query upstream; Pi-hole already logs them."
+action = "drop"
+kinds = ["net_connect"]
+[rule.match]
+"process.comm" = { any = ["pihole-FTL"] }
+"net.dst_port" = { any = ["53"] }
+
+[[rule]]
+id = "VN-0002"
+title = "Kernel threads exiting"
+action = "drop"
+kinds = ["process_exit"]
+[rule.match]
+"process.exe" = { exists = false }
+"process.cmdline" = { exists = false }

@@ -20,7 +20,8 @@
 //! ```
 //!
 //! A rule fires when the event kind is listed in `kinds` (or `kinds` is empty),
-//! **every** condition in `match` holds, and **no** `exclude` block fully matches.
+//! **every** condition in `match` holds, at least one `[[rule.any_of]]` block
+//! fully matches (if any are given), and **no** `[[rule.exclude]]` block fully matches.
 //! A condition holds if **every** constraint type present in it is satisfied;
 //! within one constraint type, **any** listed value may match.
 //!
@@ -116,6 +117,10 @@ pub struct RuleDef {
     pub enabled: bool,
     #[serde(default, rename = "match")]
     pub matches: BTreeMap<String, Cond>,
+    /// Alternatives: when non-empty, at least one block must fully match
+    /// (in addition to everything in `match`).
+    #[serde(default)]
+    pub any_of: Vec<BTreeMap<String, Cond>>,
     #[serde(default)]
     pub exclude: Vec<BTreeMap<String, Cond>>,
 }
@@ -284,6 +289,7 @@ pub fn lookup<'a>(root: &'a Value, path: &str) -> Vec<&'a Value> {
 pub struct Rule {
     pub def: RuleDef,
     matches: Vec<(String, CCond)>,
+    any_of: Vec<Vec<(String, CCond)>>,
     exclude: Vec<Vec<(String, CCond)>>,
 }
 
@@ -301,13 +307,19 @@ impl Rule {
             bail!("rule with empty id");
         }
         let matches = compile_block(&def.matches).with_context(|| format!("rule {}", def.id))?;
+        let any_of = def
+            .any_of
+            .iter()
+            .map(compile_block)
+            .collect::<Result<Vec<_>>>()
+            .with_context(|| format!("rule {} any_of", def.id))?;
         let exclude = def
             .exclude
             .iter()
             .map(compile_block)
             .collect::<Result<Vec<_>>>()
             .with_context(|| format!("rule {} exclude", def.id))?;
-        Ok(Rule { def, matches, exclude })
+        Ok(Rule { def, matches, any_of, exclude })
     }
 
     /// Test against a pre-computed JSON value of the event.
@@ -315,6 +327,7 @@ impl Rule {
         self.def.enabled
             && (self.def.kinds.is_empty() || self.def.kinds.contains(&kind))
             && block_matches(&self.matches, v)
+            && (self.any_of.is_empty() || self.any_of.iter().any(|b| block_matches(b, v)))
             && !self.exclude.iter().any(|b| block_matches(b, v))
     }
 
@@ -534,6 +547,28 @@ title = "has rule T-9 and a file"
         assert!(rs.evaluate(&e).matched.is_empty());
         e.file = Some(crate::event::FileInfo { path: "/tmp/x".into(), ..Default::default() });
         assert_eq!(rs.evaluate(&e).matched.len(), 1);
+    }
+
+    #[test]
+    fn any_of_blocks() {
+        let rs = RuleSet::from_toml(
+            r#"
+[[rule]]
+id = "F"
+title = "shadow touched"
+kinds = ["file_modify", "file_rename"]
+[[rule.any_of]]
+"file.path" = { any = ["/etc/shadow"] }
+[[rule.any_of]]
+"file.target" = { any = ["/etc/shadow"] }
+"#,
+        )
+        .unwrap();
+        let mut e = Event::new("t", EventKind::FileRename);
+        e.file = Some(crate::event::FileInfo { path: "/etc/nshadow".into(), target: Some("/etc/shadow".into()), sha256: None });
+        assert_eq!(rs.evaluate(&e).matched.len(), 1);
+        e.file.as_mut().unwrap().target = Some("/etc/other".into());
+        assert!(rs.evaluate(&e).matched.is_empty());
     }
 
     #[test]

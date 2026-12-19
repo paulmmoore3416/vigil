@@ -1,0 +1,169 @@
+# vigil-mon default file rules. IDs VM-3xxx.
+# Note: without root (fanotify) file events have no `process` – rules here
+# therefore never *require* process fields, they only use them in excludes.
+
+[[rule]]
+id = "VM-3001"
+title = "SSH authorized_keys changed"
+severity = "high"
+kinds = ["file_create", "file_modify", "file_rename"]
+mitre = ["T1098.004"]
+[[rule.any_of]]
+"file.path" = { glob = ["**/.ssh/authorized_keys*"] }
+[[rule.any_of]]
+"file.target" = { glob = ["**/.ssh/authorized_keys*"] }
+
+[[rule]]
+id = "VM-3002"
+title = "Account or sudo database changed"
+severity = "high"
+kinds = ["file_create", "file_modify", "file_rename", "file_delete"]
+mitre = ["T1136.001", "T1098", "T1548.003"]
+[[rule.any_of]]
+"file.path" = { glob = ["/etc/passwd", "/etc/shadow", "/etc/group", "/etc/gshadow", "/etc/sudoers", "/etc/sudoers.d/*", "/etc/doas.conf"] }
+[[rule.any_of]]
+"file.target" = { glob = ["/etc/passwd", "/etc/shadow", "/etc/group", "/etc/gshadow", "/etc/sudoers", "/etc/sudoers.d/*", "/etc/doas.conf"] }
+[[rule.exclude]]
+"process.comm" = { any = ["pacman", "systemd-sysuser", "vigil-laps", "chpasswd"] }
+
+[[rule]]
+id = "VM-3003"
+title = "Dynamic linker preload configured"
+description = "/etc/ld.so.preload injects a library into every process – a classic userland rootkit technique."
+severity = "critical"
+kinds = ["file_create", "file_modify", "file_rename"]
+mitre = ["T1574.006"]
+[[rule.any_of]]
+"file.path" = { any = ["/etc/ld.so.preload"] }
+[[rule.any_of]]
+"file.target" = { any = ["/etc/ld.so.preload"] }
+
+[[rule]]
+id = "VM-3004"
+title = "Systemd service or timer installed"
+severity = "medium"
+kinds = ["file_create", "file_rename"]
+mitre = ["T1543.002", "T1053.006"]
+[[rule.any_of]]
+"file.path" = { glob = ["/etc/systemd/system/*.service", "/etc/systemd/system/*.timer", "/usr/lib/systemd/system/*.service", "/home/*/.config/systemd/user/*.service", "/home/*/.config/systemd/user/*.timer"] }
+[[rule.any_of]]
+"file.target" = { glob = ["/etc/systemd/system/*.service", "/etc/systemd/system/*.timer", "/usr/lib/systemd/system/*.service", "/home/*/.config/systemd/user/*.service", "/home/*/.config/systemd/user/*.timer"] }
+[[rule.exclude]]
+"process.comm" = { any = ["pacman"] }
+
+[[rule]]
+id = "VM-3005"
+title = "Cron table changed"
+severity = "medium"
+kinds = ["file_create", "file_modify", "file_rename"]
+mitre = ["T1053.003"]
+[[rule.any_of]]
+"file.path" = { glob = ["/etc/crontab", "/etc/cron.*/**", "/var/spool/cron/**"] }
+[[rule.any_of]]
+"file.target" = { glob = ["/etc/crontab", "/etc/cron.*/**", "/var/spool/cron/**"] }
+
+[[rule]]
+id = "VM-3006"
+title = "Shell startup file changed"
+severity = "low"
+action = "log"
+kinds = ["file_create", "file_modify", "file_rename"]
+mitre = ["T1546.004"]
+[[rule.any_of]]
+"file.path" = { glob = ["**/.bashrc", "**/.zshrc", "**/.profile", "**/.bash_profile", "/etc/profile", "/etc/profile.d/*", "/etc/bash.bashrc", "/etc/zsh/*"] }
+[[rule.any_of]]
+"file.target" = { glob = ["**/.bashrc", "**/.zshrc", "**/.profile", "**/.bash_profile", "/etc/profile", "/etc/profile.d/*", "/etc/bash.bashrc", "/etc/zsh/*"] }
+
+[[rule]]
+id = "VM-3007"
+title = "Desktop autostart entry added"
+severity = "medium"
+kinds = ["file_create", "file_rename"]
+mitre = ["T1547.013"]
+[[rule.any_of]]
+"file.path" = { glob = ["/home/*/.config/autostart/*", "/etc/xdg/autostart/*"] }
+[[rule.any_of]]
+"file.target" = { glob = ["/home/*/.config/autostart/*", "/etc/xdg/autostart/*"] }
+
+[[rule]]
+id = "VM-3008"
+title = "Shell history deleted"
+severity = "medium"
+kinds = ["file_delete"]
+mitre = ["T1070.003"]
+[rule.match]
+"file.path" = { glob = ["**/.bash_history", "**/.zsh_history"] }
+
+[[rule]]
+id = "VM-3009"
+title = "New program in a PATH directory"
+severity = "low"
+action = "log"
+kinds = ["file_create", "file_rename"]
+mitre = ["T1543", "T1574.007"]
+[[rule.any_of]]
+"file.path" = { glob = ["/usr/local/bin/*", "/usr/local/sbin/*", "/home/*/.local/bin/*"] }
+[[rule.any_of]]
+"file.target" = { glob = ["/usr/local/bin/*", "/usr/local/sbin/*", "/home/*/.local/bin/*"] }
+
+[[rule]]
+id = "VM-3010"
+title = "Authentication (PAM) configuration changed"
+severity = "high"
+kinds = ["file_create", "file_modify", "file_rename", "file_delete"]
+mitre = ["T1556.003"]
+[[rule.any_of]]
+"file.path" = { glob = ["/etc/pam.d/*", "/etc/security/*.conf"] }
+[[rule.any_of]]
+"file.target" = { glob = ["/etc/pam.d/*", "/etc/security/*.conf"] }
+[[rule.exclude]]
+"process.comm" = { any = ["pacman"] }
+
+[[rule]]
+id = "VM-3011"
+title = "SSH server configuration changed"
+severity = "medium"
+kinds = ["file_create", "file_modify", "file_rename"]
+mitre = ["T1098.004", "T1021.004"]
+[[rule.any_of]]
+"file.path" = { glob = ["/etc/ssh/sshd_config", "/etc/ssh/sshd_config.d/*"] }
+[[rule.any_of]]
+"file.target" = { glob = ["/etc/ssh/sshd_config", "/etc/ssh/sshd_config.d/*"] }
+
+[[rule]]
+id = "VM-3012"
+title = "Security tooling configuration changed"
+description = "Vigil, CrowdSec or audit configuration modified – could be you, could be an attacker blinding the sensors."
+severity = "high"
+kinds = ["file_create", "file_modify", "file_rename", "file_delete"]
+mitre = ["T1562.001"]
+[[rule.any_of]]
+"file.path" = { glob = ["/etc/vigil/**", "/etc/crowdsec/config.yaml", "/etc/crowdsec/profiles.yaml", "/etc/audit/rules.d/*", "/etc/audit/auditd.conf", "/etc/ufw/*.rules"] }
+[[rule.any_of]]
+"file.target" = { glob = ["/etc/vigil/**", "/etc/crowdsec/config.yaml", "/etc/crowdsec/profiles.yaml", "/etc/audit/rules.d/*", "/etc/audit/auditd.conf", "/etc/ufw/*.rules"] }
+[[rule.exclude]]
+"process.comm" = { any = ["pacman"] }
+
+[[rule]]
+id = "VM-3013"
+title = "Hosts file changed"
+severity = "medium"
+kinds = ["file_create", "file_modify", "file_rename"]
+mitre = ["T1565.001"]
+[[rule.any_of]]
+"file.path" = { any = ["/etc/hosts"] }
+[[rule.any_of]]
+"file.target" = { any = ["/etc/hosts"] }
+
+[[rule]]
+id = "VM-3014"
+title = "Kernel module autoload configured"
+severity = "medium"
+kinds = ["file_create", "file_modify", "file_rename"]
+mitre = ["T1547.006"]
+[[rule.any_of]]
+"file.path" = { glob = ["/etc/modules-load.d/*", "/etc/modprobe.d/*"] }
+[[rule.any_of]]
+"file.target" = { glob = ["/etc/modules-load.d/*", "/etc/modprobe.d/*"] }
+[[rule.exclude]]
+"process.comm" = { any = ["pacman"] }

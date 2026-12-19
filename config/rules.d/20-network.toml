@@ -1,0 +1,63 @@
+# vigil-mon default network rules. IDs VM-2xxx.
+
+[[rule]]
+id = "VM-2001"
+title = "Outbound connection to a classic backdoor / IRC / Tor port"
+severity = "high"
+kinds = ["net_connect"]
+mitre = ["T1571", "T1090.003"]
+[rule.match]
+"net.direction" = { any = ["outbound"] }
+"net.dst_port" = { any = ["4444", "4445", "1337", "31337", "6666", "6667", "6697", "9001", "9030", "9050", "9150", "12345", "54321"] }
+
+[[rule]]
+id = "VM-2002"
+title = "Program in a temporary directory using the network"
+severity = "high"
+kinds = ["net_connect", "net_listen"]
+mitre = ["T1105", "T1571"]
+[rule.match]
+"process.exe" = { prefix = ["/tmp/", "/var/tmp/", "/dev/shm/"] }
+[[rule.exclude]]
+"process.exe" = { prefix = ["/tmp/.mount_"] }
+
+[[rule]]
+id = "VM-2003"
+title = "Shell or netcat talking directly to the internet"
+description = "A shell process owning an internet socket is the signature of a reverse shell."
+severity = "high"
+kinds = ["net_connect"]
+mitre = ["T1059.004", "T1095"]
+[rule.match]
+"process.comm" = { any = ["bash", "sh", "dash", "zsh", "fish", "nc", "ncat", "netcat", "socat", "telnet"] }
+"net.dst_ip" = { cidr = ["10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "100.64.0.0/10", "127.0.0.0/8", "169.254.0.0/16", "::1/128", "fc00::/7", "fe80::/10"], not = true }
+
+[[rule]]
+id = "VM-2004"
+title = "Ad-hoc listener opened with netcat/socat"
+severity = "medium"
+kinds = ["net_listen"]
+mitre = ["T1571", "T1219"]
+[rule.match]
+"process.comm" = { any = ["nc", "ncat", "netcat", "socat"] }
+
+[[rule]]
+id = "VM-2005"
+title = "Inbound connection from the internet to a host service"
+description = "This PC sits behind double NAT; direct inbound internet connections are unusual unless you forwarded a port."
+severity = "medium"
+kinds = ["net_connect"]
+mitre = ["T1133", "T1190"]
+[rule.match]
+"net.direction" = { any = ["inbound"] }
+"net.src_ip" = { cidr = ["10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "100.64.0.0/10", "127.0.0.0/8", "169.254.0.0/16", "::1/128", "fc00::/7", "fe80::/10"], not = true }
+[[rule.exclude]]
+"process.cgroup" = { regex = ["^(podman|docker):"] }   # honeypots (MIRAGE, OpenCanary) are meant to be hit
+
+[[rule]]
+id = "VM-2006"
+title = "New listening service"
+severity = "info"
+action = "log"
+kinds = ["net_listen"]
+mitre = ["T1543"]

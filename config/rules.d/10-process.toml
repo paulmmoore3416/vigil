@@ -1,0 +1,219 @@
+# vigil-mon default process rules. IDs VM-1xxx. Severity guide:
+#   critical = almost certainly malicious · high = investigate now
+#   medium   = suspicious in context     · low/log = useful for hunting
+
+[[rule]]
+id = "VM-1001"
+title = "Reverse shell command line"
+description = "Classic reverse-shell one-liners: /dev/tcp redirection, netcat -e, socat exec, interactive shells bound to sockets, scripting-language socket shells."
+severity = "high"
+kinds = ["process_exec"]
+mitre = ["T1059.004", "T1071"]
+[[rule.any_of]]
+"process.cmdline" = { regex = [
+  "/dev/(tcp|udp)/[^ ]+/[0-9]+",
+  "\\bn(c|cat|etcat)\\b.*\\s-(e|c)\\s",
+  "\\bncat\\b.*--(exec|sh-exec)",
+  "\\bsocat\\b.*\\bexec:",
+  "\\b(ba|z|da)?sh\\s+-i\\s*[<>]&",
+  "python[0-9.]*\\s+-c\\s+.*socket.*(subprocess|pty|os\\.dup2)",
+  "perl\\s+-e\\s+.*(socket|Socket).*exec",
+  "php\\s+-r\\s+.*fsockopen",
+  "ruby\\s+-rsocket",
+  "mkfifo\\s+.*\\bn(c|cat)\\b",
+] }
+
+[[rule]]
+id = "VM-1002"
+title = "Program executed from a temporary directory"
+description = "Droppers commonly write payloads to world-writable temp dirs and run them."
+severity = "medium"
+kinds = ["process_exec"]
+mitre = ["T1204.002", "T1036.005"]
+[rule.match]
+"process.exe" = { prefix = ["/tmp/", "/var/tmp/", "/dev/shm/"] }
+[[rule.exclude]]
+"process.exe" = { prefix = ["/tmp/.mount_"] }   # AppImages
+[[rule.exclude]]
+"process.exe" = { regex = ["^/tmp/(cargo-install|rustc|mise-|go-build|makepkg|yay)"] }
+
+[[rule]]
+id = "VM-1003"
+title = "Fileless or deleted executable"
+description = "The executable lives only in memory (memfd) or was deleted before running."
+severity = "high"
+kinds = ["process_exec", "net_connect", "net_listen"]
+mitre = ["T1620", "T1070.004"]
+[[rule.any_of]]
+"process.exe" = { prefix = ["/memfd:"] }
+[[rule.any_of]]
+"process.exe" = { suffix = [" (deleted)"] }
+[[rule.exclude]]
+"process.exe" = { regex = ["^/(usr|opt)/.*\\(deleted\\)$"] }   # package upgraded under a running program
+
+[[rule]]
+id = "VM-1004"
+title = "Shell or downloader spawned by a browser, mail client or document viewer"
+description = "Typical of exploit chains and malicious documents."
+severity = "high"
+kinds = ["process_exec"]
+mitre = ["T1189", "T1203", "T1059"]
+[rule.match]
+"parent.comm" = { any = ["firefox", "firefox-bin", "chromium", "chrome", "brave", "thunderbird", "evince", "okular", "soffice.bin", "zathura", "electron"] }
+"process.comm" = { any = ["bash", "sh", "dash", "zsh", "fish", "python3", "python", "perl", "nc", "ncat", "socat", "curl", "wget", "base64"] }
+[[rule.exclude]]
+"process.cmdline" = { contains = ["xdg-settings", "xdg-mime", "xdg-open", "xdg-email", "/usr/lib/chromium/", "--type="] }
+
+[[rule]]
+id = "VM-1005"
+title = "Shell spawned by a network service"
+description = "Web servers, databases and media servers should not start shells: likely web-shell or RCE."
+severity = "high"
+kinds = ["process_exec"]
+mitre = ["T1505.003", "T1190"]
+[rule.match]
+"parent.comm" = { any = ["nginx", "httpd", "apache2", "lighttpd", "caddy", "php-fpm", "php-fpm8", "postgres", "mysqld", "mariadbd", "redis-server", "jellyfin", "copyparty", "memos", "radicale", "vikunja", "paperless"] }
+"process.comm" = { any = ["bash", "sh", "dash", "zsh", "python3", "perl", "nc", "ncat", "socat", "curl", "wget", "id", "whoami", "uname"] }
+
+[[rule]]
+id = "VM-1006"
+title = "Download piped straight into a shell"
+severity = "medium"
+kinds = ["process_exec"]
+mitre = ["T1105", "T1059.004"]
+[rule.match]
+"process.cmdline" = { regex = ["(curl|wget)\\b[^|]*\\|\\s*(sudo\\s+)?(ba|z|da)?sh\\b"] }
+
+[[rule]]
+id = "VM-1007"
+title = "Base64-decoded payload executed"
+severity = "medium"
+kinds = ["process_exec"]
+mitre = ["T1140", "T1027"]
+[rule.match]
+"process.cmdline" = { regex = ["base64\\s+(-d|--decode)[^|]*\\|\\s*(ba|z|da)?sh", "echo\\s+[A-Za-z0-9+/=]{60,}\\s*\\|\\s*base64"] }
+
+[[rule]]
+id = "VM-1008"
+title = "Cryptocurrency miner"
+severity = "high"
+kinds = ["process_exec", "net_connect"]
+mitre = ["T1496"]
+[[rule.any_of]]
+"process.cmdline" = { contains = ["stratum+tcp", "stratum+ssl", "stratum2+tcp", "--donate-level", "xmrig", "cpuminer", "minerd", "nicehash"] }
+[[rule.any_of]]
+"process.comm" = { any = ["xmrig", "minerd", "cpuminer", "kdevtmpfsi", "kinsing"] }
+
+[[rule]]
+id = "VM-1009"
+title = "Reconnaissance / offensive tool executed"
+severity = "low"
+action = "log"
+kinds = ["process_exec"]
+mitre = ["T1046", "T1082"]
+[rule.match]
+"process.comm" = { any = ["nmap", "masscan", "zmap", "nikto", "hydra", "john", "hashcat", "enum4linux", "linpeas.sh", "pspy", "pspy64", "responder", "crackmapexec", "nxc"] }
+[[rule.exclude]]
+"parent.cmdline" = { contains = ["netguard"] }
+
+[[rule]]
+id = "VM-1010"
+title = "Scheduled task created with crontab/at"
+severity = "medium"
+kinds = ["process_exec"]
+mitre = ["T1053.003", "T1053.002"]
+[rule.match]
+"process.comm" = { any = ["crontab", "at", "batch"] }
+[[rule.exclude]]
+"process.cmdline" = { regex = ["\\s-l\\b", "^at[q]?\\s*$"] }
+
+[[rule]]
+id = "VM-1011"
+title = "Process gained root via an unusual program"
+description = "A uid change to root by something other than the usual privilege tools."
+severity = "medium"
+kinds = ["process_cred_change"]
+mitre = ["T1548", "T1068"]
+[rule.match]
+"message" = { regex = ["euid 0$"] }
+[[rule.exclude]]
+"process.comm" = { any = ["sudo", "su", "pkexec", "doas", "run0", "polkit-agent-he", "polkitd", "unix_chkpwd", "sshd", "sshd-session", "login", "cron", "crond", "systemd", "systemd-logind", "(sd-pam)", "passwd", "chsh", "chfn", "gpasswd", "newgrp", "sg", "fusermount3", "fusermount", "Xorg", "atd", "mount", "umount", "ping", "sddm-helper", "gdm-session-wor", "greetd", "agetty", "dbus-daemon-lau", "systemd-executor", "(systemd)", "cupsd", "mount.ntfs", "ntfs-3g", "userdbd", "systemd-userwor", "vigil-guard", "vigil-mon", "vigil-sentinel", "vigil-laps"] }
+
+[[rule]]
+id = "VM-1012"
+title = "Kernel module inserted manually"
+severity = "medium"
+kinds = ["process_exec"]
+mitre = ["T1547.006"]
+[rule.match]
+"process.comm" = { any = ["insmod", "rmmod"] }
+
+[[rule]]
+id = "VM-1013"
+title = "Shell history tampering"
+severity = "medium"
+kinds = ["process_exec"]
+mitre = ["T1070.003"]
+[rule.match]
+"process.cmdline" = { regex = ["history\\s+-c", "HISTFILE=/dev/null", "unset\\s+HISTFILE", "\\brm\\b.*\\.(bash|zsh)_history", "ln\\s+-sf?\\s+/dev/null\\s+\\S*_history", "HISTSIZE=0"] }
+
+[[rule]]
+id = "VM-1014"
+title = "Log tampering"
+severity = "high"
+kinds = ["process_exec"]
+mitre = ["T1070.002"]
+[rule.match]
+"process.cmdline" = { regex = ["\\b(shred|rm|truncate|unlink)\\b.*\\s/var/log/", "journalctl\\s+.*--vacuum", "journalctl\\s+.*--rotate.*--vacuum", ">\\s*/var/log/(auth|secure|wtmp|btmp|lastlog|audit)"] }
+[[rule.exclude]]
+"parent.comm" = { any = ["logrotate"] }
+
+[[rule]]
+id = "VM-1015"
+title = "Security control disabled"
+description = "Firewall flushed or a security service stopped/disabled."
+severity = "high"
+kinds = ["process_exec"]
+mitre = ["T1562.001", "T1562.004"]
+[rule.match]
+"process.cmdline" = { regex = [
+  "\\bufw\\s+disable",
+  "\\biptables\\s+(-t\\s+\\S+\\s+)?-F",
+  "\\bnft\\s+flush\\s+ruleset",
+  "systemctl\\s+(stop|disable|mask|kill)\\s+.*\\b(ufw|crowdsec|crowdsec-firewall-bouncer|suricata|auditd|vigil-[a-z]+|netguard-[a-z]+|apparmor)\\b",
+  "\\bsetenforce\\s+0",
+  "auditctl\\s+-[De]\\s*0?",
+] }
+
+[[rule]]
+id = "VM-1016"
+title = "Userland process masquerading as a kernel thread"
+description = "Kernel threads have no executable; a process named like one but backed by a file is hiding."
+severity = "high"
+kinds = ["process_exec", "net_connect", "net_listen"]
+mitre = ["T1036.004"]
+[rule.match]
+"process.comm" = { regex = ["^(kworker|kthreadd|ksoftirqd|migration/|rcu_|kswapd|watchdog/|jbd2/)"] }
+"process.exe" = { regex = ["^/"] }
+
+[[rule]]
+id = "VM-1017"
+title = "Interactive root shell via sudo"
+severity = "low"
+action = "log"
+kinds = ["process_exec"]
+mitre = ["T1548.003"]
+[rule.match]
+"process.comm" = { any = ["sudo"] }
+"process.cmdline" = { regex = ["^sudo\\s+(-[a-zA-Z]*[si][a-zA-Z]*\\s*$|su\\b|(ba|z|fi)?sh\\s*$)"] }
+
+[[rule]]
+id = "VM-1018"
+title = "Credential file read by a scripting tool"
+severity = "medium"
+kinds = ["process_exec"]
+mitre = ["T1003.008", "T1552.004"]
+[rule.match]
+"process.cmdline" = { regex = ["\\b(cat|less|more|head|tail|strings|base64|xxd|cp|scp|curl|nc)\\b.*(/etc/shadow|/etc/gshadow|id_rsa|id_ed25519|id_ecdsa|\\.aws/credentials|\\.kube/config|\\.docker/config\\.json)"] }
+[[rule.exclude]]
+"process.cmdline" = { contains = [".pub"] }
