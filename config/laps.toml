@@ -1,0 +1,27 @@
+# /etc/vigil/laps.toml — vigil-laps configuration.
+# Reference: docs/guides/vigil-laps.md
+#
+# 1. Create a key pair, ideally straight onto removable media:
+#      vigil-laps keygen --out /run/media/$USER/USBKEY/vigil-laps.key
+# 2. Paste the printed age1… public key below. The private key never lives on this host.
+
+recipients = []                    # ["age1…"]
+store = "/var/lib/vigil/laps"
+max_age_days = 30
+style = "random"                   # random | pronounceable
+length = 24                        # characters (random) or 4-letter groups (pronounceable)
+
+# A break-glass local admin. Human accounts (uid >= 1000) need allow_human = true,
+# and the account running sudo is never rotated.
+# [[account]]
+# name = "breakglass"
+
+# Any service whose password can be set from stdin:
+# [[account]]
+# name = "pihole-web"
+# target = "command"
+# command = ["docker", "exec", "-i", "pihole", "sh", "-c", "read -r p; pihole setpassword \"$p\""]
+# stdin_format = "{password}\n"
+# max_age_days = 90
+# style = "pronounceable"
+# length = 6

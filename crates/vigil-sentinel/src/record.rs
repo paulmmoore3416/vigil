@@ -81,12 +81,24 @@ impl Record {
 
     /// Direction-independent connection key for 5-tuple joins.
     pub fn tuple_key(&self) -> Option<String> {
-        let (a, ap, b, bp) = (self.src_ip.as_ref()?, self.src_port?, self.dst_ip.as_ref()?, self.dst_port?);
+        let (a, ap, b, bp) = (
+            self.src_ip.as_ref()?,
+            self.src_port?,
+            self.dst_ip.as_ref()?,
+            self.dst_port?,
+        );
         let proto = self.proto.clone().unwrap_or_default().to_lowercase();
         let x = (a.as_str(), ap);
         let y = (b.as_str(), bp);
         let (lo, hi) = if x <= y { (x, y) } else { (y, x) };
-        Some(format!("{}|{}|{}|{}|{}", proto.trim_end_matches('6'), lo.0, lo.1, hi.0, hi.1))
+        Some(format!(
+            "{}|{}|{}|{}|{}",
+            proto.trim_end_matches('6'),
+            lo.0,
+            lo.1,
+            hi.0,
+            hi.1
+        ))
     }
 }
 
@@ -99,7 +111,11 @@ pub fn from_vigil(line: &str) -> Option<Record> {
         source: e.sensor.clone(),
         kind: e.kind.as_str().to_string(),
         severity: e.severity,
-        title: e.rules.first().map(|h| h.title.clone()).unwrap_or_else(|| e.kind.as_str().replace('_', " ")),
+        title: e
+            .rules
+            .first()
+            .map(|h| h.title.clone())
+            .unwrap_or_else(|| e.kind.as_str().replace('_', " ")),
         summary: e.summary(),
         host: e.host.clone(),
         rule_ids: e.rules.iter().map(|h| h.id.clone()).collect(),
@@ -131,7 +147,12 @@ pub fn from_vigil(line: &str) -> Option<Record> {
         r.direction = Some(n.direction.clone());
     }
     if let Some(f) = &e.file {
-        r.path = Some(f.target.clone().map(|t| format!("{} -> {t}", f.path)).unwrap_or_else(|| f.path.clone()));
+        r.path = Some(
+            f.target
+                .clone()
+                .map(|t| format!("{} -> {t}", f.path))
+                .unwrap_or_else(|| f.path.clone()),
+        );
     }
     if let Some(d) = &e.decision {
         r.verdict = Some(d.verdict.clone());
@@ -162,7 +183,9 @@ pub fn from_netguard(line: &str) -> Option<Record> {
     if a.source.starts_with("vigil-") {
         return None;
     }
-    let ts = DateTime::parse_from_str(&a.ts, "%Y-%m-%dT%H:%M:%S%z").ok()?.timestamp_millis();
+    let ts = DateTime::parse_from_str(&a.ts, "%Y-%m-%dT%H:%M:%S%z")
+        .ok()?
+        .timestamp_millis();
     let severity = match a.sev.as_str() {
         "high" => Severity::High,
         "medium" => Severity::Medium,
@@ -175,7 +198,11 @@ pub fn from_netguard(line: &str) -> Option<Record> {
         kind: "alert".into(),
         severity,
         title: a.title.clone(),
-        summary: if a.detail.is_empty() { a.title.clone() } else { format!("{} — {}", a.title, a.detail) },
+        summary: if a.detail.is_empty() {
+            a.title.clone()
+        } else {
+            format!("{} — {}", a.title, a.detail)
+        },
         host: vigil_core::hostname(),
         raw: serde_json::from_str(line).unwrap_or_default(),
         ..Default::default()
@@ -184,20 +211,28 @@ pub fn from_netguard(line: &str) -> Option<Record> {
     static ARROW: OnceLock<Regex> = OnceLock::new();
     static LOOKUP: OnceLock<Regex> = OnceLock::new();
     static IP: OnceLock<Regex> = OnceLock::new();
-    let tuple = re(&TUPLE, r"(?P<s>[0-9a-fA-F.:]+?):(?P<sp>\d+) -> (?P<d>[0-9a-fA-F.:]+?):(?P<dp>\d+) (?P<p>[A-Za-z0-9-]+)");
+    let tuple = re(
+        &TUPLE,
+        r"(?P<s>[0-9a-fA-F.:]+?):(?P<sp>\d+) -> (?P<d>[0-9a-fA-F.:]+?):(?P<dp>\d+) (?P<p>[A-Za-z0-9-]+)",
+    );
     if let Some(c) = tuple.captures(&a.detail) {
         r.src_ip = Some(c["s"].to_string());
         r.src_port = c["sp"].parse().ok();
         r.dst_ip = Some(c["d"].to_string());
         r.dst_port = c["dp"].parse().ok();
         r.proto = Some(c["p"].to_lowercase());
-    } else if let Some(c) = re(&ARROW, r"(?P<s>\d+\.\d+\.\d+\.\d+) -> port (?P<dp>\d+)").captures(&a.title) {
+    } else if let Some(c) =
+        re(&ARROW, r"(?P<s>\d+\.\d+\.\d+\.\d+) -> port (?P<dp>\d+)").captures(&a.title)
+    {
         r.src_ip = Some(c["s"].to_string());
         r.dst_port = c["dp"].parse().ok();
-    } else if let Some(c) = re(&LOOKUP, r"^(?P<s>\S+) looked up (?P<d>[^\s:]+)").captures(&a.detail) {
+    } else if let Some(c) = re(&LOOKUP, r"^(?P<s>\S+) looked up (?P<d>[^\s:]+)").captures(&a.detail)
+    {
         r.src_ip = Some(c["s"].to_string());
         r.domain = Some(c["d"].to_string());
-    } else if let Some(m) = re(&IP, r"\b(\d{1,3}\.\d{1,3}\.\d{1,3}\.\d{1,3})\b").find(&format!("{} {}", a.title, a.detail)) {
+    } else if let Some(m) = re(&IP, r"\b(\d{1,3}\.\d{1,3}\.\d{1,3}\.\d{1,3})\b")
+        .find(&format!("{} {}", a.title, a.detail))
+    {
         r.src_ip = Some(m.as_str().to_string());
     }
     Some(r)
@@ -209,9 +244,15 @@ pub fn from_eve(line: &str) -> Option<Record> {
     if v.get("event_type")?.as_str()? != "alert" {
         return None;
     }
-    let ts = DateTime::parse_from_str(v.get("timestamp")?.as_str()?, "%Y-%m-%dT%H:%M:%S%.f%z").ok()?.timestamp_millis();
+    let ts = DateTime::parse_from_str(v.get("timestamp")?.as_str()?, "%Y-%m-%dT%H:%M:%S%.f%z")
+        .ok()?
+        .timestamp_millis();
     let a = v.get("alert")?;
-    let sig = a.get("signature").and_then(|s| s.as_str()).unwrap_or("suricata alert").to_string();
+    let sig = a
+        .get("signature")
+        .and_then(|s| s.as_str())
+        .unwrap_or("suricata alert")
+        .to_string();
     let severity = match a.get("severity").and_then(|s| s.as_i64()).unwrap_or(3) {
         1 => Severity::High,
         2 => Severity::Medium,
@@ -231,7 +272,11 @@ pub fn from_eve(line: &str) -> Option<Record> {
         dst_ip: s("dest_ip"),
         dst_port: n("dest_port"),
         proto: s("proto").map(|p| p.to_lowercase()),
-        rule_ids: a.get("signature_id").and_then(|x| x.as_i64()).map(|i| vec![format!("sid:{i}")]).unwrap_or_default(),
+        rule_ids: a
+            .get("signature_id")
+            .and_then(|x| x.as_i64())
+            .map(|i| vec![format!("sid:{i}")])
+            .unwrap_or_default(),
         raw: v.clone(),
         ..Default::default()
     };
@@ -258,13 +303,19 @@ mod tests {
         assert_eq!(r.src_ip.as_deref(), Some("192.168.1.20"));
         assert_eq!(r.dst_port, Some(3478));
         assert_eq!(r.proto.as_deref(), Some("udp"));
-        assert_eq!(r.tuple_key().unwrap(), "udp|192.168.1.20|41641|198.51.100.104|3478");
+        assert_eq!(
+            r.tuple_key().unwrap(),
+            "udp|192.168.1.20|41641|198.51.100.104|3478"
+        );
     }
 
     #[test]
     fn netguard_other_shapes() {
         let h = from_netguard(r#"{"ts":"2026-12-13T05:47:14-0600","sev":"high","source":"honeypot","title":"Honeypot touched: 192.168.1.77 -> port 22","detail":"x"}"#).unwrap();
-        assert_eq!((h.src_ip.as_deref(), h.dst_port), (Some("192.168.1.77"), Some(22)));
+        assert_eq!(
+            (h.src_ip.as_deref(), h.dst_port),
+            (Some("192.168.1.77"), Some(22))
+        );
         let p = from_netguard(r#"{"ts":"2026-12-13T05:48:12-0600","sev":"high","source":"pihole","title":"t","detail":"192.168.10.5 looked up evil.example: known malware"}"#).unwrap();
         assert_eq!(p.domain.as_deref(), Some("evil.example"));
         assert!(from_netguard(r#"{"ts":"2026-12-13T05:48:12-0600","sev":"high","source":"vigil-mon","title":"t","detail":"d"}"#).is_none());
@@ -283,8 +334,21 @@ mod tests {
     #[test]
     fn vigil_event() {
         let mut e = Event::new("vigil-mon", EventKind::NetConnect);
-        e.process = Some(vigil_core::event::ProcessInfo { pid: 5, comm: "curl".into(), uid: 1000, ..Default::default() });
-        e.net = Some(vigil_core::event::NetInfo { proto: "tcp".into(), src_ip: "1.1.1.1".into(), src_port: 2, dst_ip: "3.3.3.3".into(), dst_port: 4, direction: "outbound".into(), inode: None });
+        e.process = Some(vigil_core::event::ProcessInfo {
+            pid: 5,
+            comm: "curl".into(),
+            uid: 1000,
+            ..Default::default()
+        });
+        e.net = Some(vigil_core::event::NetInfo {
+            proto: "tcp".into(),
+            src_ip: "1.1.1.1".into(),
+            src_port: 2,
+            dst_ip: "3.3.3.3".into(),
+            dst_port: 4,
+            direction: "outbound".into(),
+            inode: None,
+        });
         let r = from_vigil(&serde_json::to_string(&e).unwrap()).unwrap();
         assert_eq!(r.comm.as_deref(), Some("curl"));
         assert_eq!(r.field("dst_port").as_deref(), Some("4"));

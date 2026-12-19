@@ -76,7 +76,11 @@ fn basename(p: &str) -> &str {
 pub fn globset(pats: &[String]) -> anyhow::Result<GlobSet> {
     let mut b = globset::GlobSetBuilder::new();
     for p in pats {
-        b.add(globset::GlobBuilder::new(p).literal_separator(true).build()?);
+        b.add(
+            globset::GlobBuilder::new(p)
+                .literal_separator(true)
+                .build()?,
+        );
     }
     Ok(b.build()?)
 }
@@ -112,7 +116,11 @@ impl Engine {
             ..Default::default()
         });
         e.parent = Some(req.actor.clone());
-        e.file = Some(FileInfo { path: req.target.clone(), target: None, sha256: None });
+        e.file = Some(FileInfo {
+            path: req.target.clone(),
+            target: None,
+            sha256: None,
+        });
         e
     }
 
@@ -153,7 +161,10 @@ impl Engine {
             Some((v, h)) => (v, Some(h)),
             None => (Verdict::Allow, None),
         };
-        let mut reason = rule.as_ref().map(|h| format!("{} {}", h.id, h.title)).unwrap_or_else(|| "no deny rule".into());
+        let mut reason = rule
+            .as_ref()
+            .map(|h| format!("{} {}", h.id, h.title))
+            .unwrap_or_else(|| "no deny rule".into());
         if verdict == Verdict::Deny {
             if self.mode == Mode::Audit {
                 verdict = Verdict::Audit;
@@ -164,7 +175,8 @@ impl Engine {
             }
         }
         if req.is_script && verdict != Verdict::Deny {
-            self.scripts.insert(req.actor.pid, (req.target.clone(), now));
+            self.scripts
+                .insert(req.actor.pid, (req.target.clone(), now));
         }
         if let Some(h) = rule.clone() {
             if verdict != Verdict::Allow || !hits.is_empty() || self.log_all {
@@ -175,23 +187,49 @@ impl Engine {
             e.add_rule(h.clone());
         }
         let interesting = verdict != Verdict::Allow || !e.rules.is_empty();
-        let ev = if interesting || self.log_all { Some(e) } else { None };
+        let ev = if interesting || self.log_all {
+            Some(e)
+        } else {
+            None
+        };
         self.finish(req, verdict, ev, reason, t0)
     }
 
-    fn finish(&mut self, req: &Request, verdict: Verdict, ev: Option<Event>, reason: String, t0: Instant) -> Outcome {
+    fn finish(
+        &mut self,
+        req: &Request,
+        verdict: Verdict,
+        ev: Option<Event>,
+        reason: String,
+        t0: Instant,
+    ) -> Outcome {
         *self.counts.entry(verdict.as_str()).or_default() += 1;
-        let ev = ev.or_else(|| if self.log_all { Some(self.event(req)) } else { None }).map(|mut e| {
-            e.decision = Some(Decision { verdict: verdict.as_str().into(), latency_us: t0.elapsed().as_micros() as u64 });
-            if verdict == Verdict::Deny && e.severity < Severity::Medium {
-                e.severity = Severity::Medium;
-            }
-            if e.message.is_none() {
-                e.message = Some(reason.clone());
-            }
-            e
-        });
-        Outcome { verdict, event: ev, reason }
+        let ev = ev
+            .or_else(|| {
+                if self.log_all {
+                    Some(self.event(req))
+                } else {
+                    None
+                }
+            })
+            .map(|mut e| {
+                e.decision = Some(Decision {
+                    verdict: verdict.as_str().into(),
+                    latency_us: t0.elapsed().as_micros() as u64,
+                });
+                if verdict == Verdict::Deny && e.severity < Severity::Medium {
+                    e.severity = Severity::Medium;
+                }
+                if e.message.is_none() {
+                    e.message = Some(reason.clone());
+                }
+                e
+            });
+        Outcome {
+            verdict,
+            event: ev,
+            reason,
+        }
     }
 }
 
@@ -235,14 +273,22 @@ action = "log"
 "#;
 
     fn engine(mode: Mode) -> Engine {
-        let mut cfg = GuardConfig::default();
-        cfg.mode = mode;
+        let cfg = GuardConfig {
+            mode,
+            ..Default::default()
+        };
         Engine::new(&cfg, RuleSet::from_toml(RULES).unwrap()).unwrap()
     }
 
     fn req(actor_comm: &str, uid: u32, target: &str, script: bool) -> Request {
         Request {
-            actor: ProcessInfo { pid: 100, comm: actor_comm.into(), uid, exe: format!("/usr/bin/{actor_comm}"), ..Default::default() },
+            actor: ProcessInfo {
+                pid: 100,
+                comm: actor_comm.into(),
+                uid,
+                exe: format!("/usr/bin/{actor_comm}"),
+                ..Default::default()
+            },
             target: target.into(),
             is_script: script,
         }
@@ -257,8 +303,16 @@ action = "log"
         let ev = o.event.unwrap();
         assert_eq!(ev.rules[0].id, "D-1");
         assert_eq!(ev.decision.unwrap().verdict, "deny");
-        assert_eq!(e.decide(&req("cargo", 1000, "/tmp/build-script", false), now).verdict, Verdict::Allow);
-        assert_eq!(e.decide(&req("firefox", 1000, "/usr/bin/bash", false), now).verdict, Verdict::Deny);
+        assert_eq!(
+            e.decide(&req("cargo", 1000, "/tmp/build-script", false), now)
+                .verdict,
+            Verdict::Allow
+        );
+        assert_eq!(
+            e.decide(&req("firefox", 1000, "/usr/bin/bash", false), now)
+                .verdict,
+            Verdict::Deny
+        );
         let o = e.decide(&req("bash", 1000, "/usr/bin/ls", false), now);
         assert_eq!(o.verdict, Verdict::Allow);
         assert!(o.event.is_none(), "boring allows are not logged");
@@ -271,13 +325,24 @@ action = "log"
         assert_eq!(o.verdict, Verdict::Audit);
         assert_eq!(o.event.unwrap().decision.unwrap().verdict, "audit");
         let mut e = engine(Mode::Enforce);
-        assert_eq!(e.decide(&req("bash", 0, "/tmp/x", false), Instant::now()).verdict, Verdict::Audit);
+        assert_eq!(
+            e.decide(&req("bash", 0, "/tmp/x", false), Instant::now())
+                .verdict,
+            Verdict::Audit
+        );
     }
 
     #[test]
     fn always_allow_and_log_rules() {
         let mut e = engine(Mode::Enforce);
-        assert_eq!(e.decide(&req("firefox", 1000, "/usr/bin/sudo", false), Instant::now()).verdict, Verdict::Allow);
+        assert_eq!(
+            e.decide(
+                &req("firefox", 1000, "/usr/bin/sudo", false),
+                Instant::now()
+            )
+            .verdict,
+            Verdict::Allow
+        );
         let o = e.decide(&req("bash", 1000, "/usr/bin/curl", false), Instant::now());
         assert_eq!(o.verdict, Verdict::Allow);
         assert_eq!(o.event.unwrap().rules[0].id, "L-1");
@@ -288,13 +353,34 @@ action = "log"
         let mut e = engine(Mode::Enforce);
         let now = Instant::now();
         // firefox runs xdg-open (a script) → kernel then loads /usr/bin/sh for it.
-        assert_eq!(e.decide(&req("firefox", 1000, "/usr/bin/xdg-open", true), now).verdict, Verdict::Allow);
-        let o = e.decide(&req("firefox", 1000, "/usr/bin/sh", false), now + Duration::from_millis(5));
+        assert_eq!(
+            e.decide(&req("firefox", 1000, "/usr/bin/xdg-open", true), now)
+                .verdict,
+            Verdict::Allow
+        );
+        let o = e.decide(
+            &req("firefox", 1000, "/usr/bin/sh", false),
+            now + Duration::from_millis(5),
+        );
         assert_eq!(o.verdict, Verdict::Allow, "{}", o.reason);
         // but a direct sh exec afterwards is judged normally
-        assert_eq!(e.decide(&req("firefox", 1000, "/usr/bin/sh", false), now + Duration::from_millis(10)).verdict, Verdict::Deny);
+        assert_eq!(
+            e.decide(
+                &req("firefox", 1000, "/usr/bin/sh", false),
+                now + Duration::from_millis(10)
+            )
+            .verdict,
+            Verdict::Deny
+        );
         // and the window expires
         e.decide(&req("firefox", 1000, "/usr/bin/xdg-open", true), now);
-        assert_eq!(e.decide(&req("firefox", 1000, "/usr/bin/bash", false), now + Duration::from_secs(2)).verdict, Verdict::Deny);
+        assert_eq!(
+            e.decide(
+                &req("firefox", 1000, "/usr/bin/bash", false),
+                now + Duration::from_secs(2)
+            )
+            .verdict,
+            Verdict::Deny
+        );
     }
 }

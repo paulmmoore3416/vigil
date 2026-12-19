@@ -37,7 +37,9 @@ pub fn local_addrs() -> HashSet<IpAddr> {
             if fam == libc::AF_INET {
                 // SAFETY: family is AF_INET so this is a sockaddr_in.
                 let sin = unsafe { &*(ifa.ifa_addr as *const libc::sockaddr_in) };
-                out.insert(IpAddr::from(u32::from_be(sin.sin_addr.s_addr).to_be_bytes()));
+                out.insert(IpAddr::from(
+                    u32::from_be(sin.sin_addr.s_addr).to_be_bytes(),
+                ));
             } else if fam == libc::AF_INET6 {
                 // SAFETY: family is AF_INET6 so this is a sockaddr_in6.
                 let sin6 = unsafe { &*(ifa.ifa_addr as *const libc::sockaddr_in6) };
@@ -51,8 +53,22 @@ pub fn local_addrs() -> HashSet<IpAddr> {
     out
 }
 
-fn conn_event(s_proto: &str, src: IpAddr, sport: u16, dst: IpAddr, dport: u16, dir: &str, inode: Option<u64>, pid: Option<i32>) -> Event {
-    let kind = if dir == "listen" { EventKind::NetListen } else { EventKind::NetConnect };
+#[allow(clippy::too_many_arguments)]
+fn conn_event(
+    s_proto: &str,
+    src: IpAddr,
+    sport: u16,
+    dst: IpAddr,
+    dport: u16,
+    dir: &str,
+    inode: Option<u64>,
+    pid: Option<i32>,
+) -> Event {
+    let kind = if dir == "listen" {
+        EventKind::NetListen
+    } else {
+        EventKind::NetConnect
+    };
     let mut e = Event::new("vigil-mon", kind);
     e.net = Some(NetInfo {
         proto: s_proto.trim_end_matches('6').to_string(),
@@ -63,7 +79,10 @@ fn conn_event(s_proto: &str, src: IpAddr, sport: u16, dst: IpAddr, dport: u16, d
         direction: dir.to_string(),
         inode,
     });
-    e.process = pid.map(|pid| ProcessInfo { pid, ..Default::default() });
+    e.process = pid.map(|pid| ProcessInfo {
+        pid,
+        ..Default::default()
+    });
     e
 }
 
@@ -87,7 +106,10 @@ fn is_service_listen(s: &Socket, eph: u16) -> bool {
 /// Is this socket an active connection worth reporting?
 fn is_conn(s: &Socket) -> bool {
     match s.proto {
-        "tcp" | "tcp6" => matches!(s.state, TcpState::Established | TcpState::SynSent | TcpState::SynRecv),
+        "tcp" | "tcp6" => matches!(
+            s.state,
+            TcpState::Established | TcpState::SynSent | TcpState::SynRecv
+        ),
         _ => !s.remote.is_unspecified() && s.remote_port != 0,
     }
 }
@@ -109,7 +131,14 @@ fn key(proto: &str, a: IpAddr, ap: u16, b: IpAddr, bp: u16) -> String {
     // Direction-independent key.
     let (x, y) = ((net::unmap(a), ap), (net::unmap(b), bp));
     let (lo, hi) = if x <= y { (x, y) } else { (y, x) };
-    format!("{}|{}|{}|{}|{}", proto.trim_end_matches('6'), lo.0, lo.1, hi.0, hi.1)
+    format!(
+        "{}|{}|{}|{}|{}",
+        proto.trim_end_matches('6'),
+        lo.0,
+        lo.1,
+        hi.0,
+        hi.1
+    )
 }
 
 impl Tracker {
@@ -146,12 +175,20 @@ impl Tracker {
             self.locals = local_addrs();
             self.locals_at = now;
         }
-        self.recent.retain(|_, t| now.duration_since(*t) < Duration::from_secs(120));
+        self.recent
+            .retain(|_, t| now.duration_since(*t) < Duration::from_secs(120));
         let socks = net::sockets(self.proc.root());
-        let listen_ports: Vec<u16> = socks.iter().filter(|s| s.is_listen()).map(|s| s.local_port).collect();
+        let listen_ports: Vec<u16> = socks
+            .iter()
+            .filter(|s| s.is_listen())
+            .map(|s| s.local_port)
+            .collect();
         let mut out = Vec::new();
         let mut current = HashSet::with_capacity(socks.len());
-        let fresh: Vec<&Socket> = socks.iter().filter(|s| s.inode != 0 && !self.known.contains(&s.inode)).collect();
+        let fresh: Vec<&Socket> = socks
+            .iter()
+            .filter(|s| s.inode != 0 && !self.known.contains(&s.inode))
+            .collect();
         if !fresh.is_empty() && self.primed {
             self.owners = self.proc.socket_owners();
         }
@@ -167,9 +204,21 @@ impl Tracker {
                 continue;
             }
             if s.is_listen() {
-                if self.cfg.emit_listen && is_service_listen(s, self.eph) && !(self.cfg.ignore_loopback && net::unmap(s.local).is_loopback()) {
+                if self.cfg.emit_listen
+                    && is_service_listen(s, self.eph)
+                    && !(self.cfg.ignore_loopback && net::unmap(s.local).is_loopback())
+                {
                     let pid = self.owners.get(&s.inode).copied();
-                    out.push(conn_event(s.proto, s.local, s.local_port, s.remote, s.remote_port, "listen", Some(s.inode), pid));
+                    out.push(conn_event(
+                        s.proto,
+                        s.local,
+                        s.local_port,
+                        s.remote,
+                        s.remote_port,
+                        "listen",
+                        Some(s.inode),
+                        pid,
+                    ));
                 }
             } else if is_conn(s) && !self.skip_loop(s.local, s.remote) {
                 let k = key(s.proto, s.local, s.local_port, s.remote, s.remote_port);
@@ -181,7 +230,16 @@ impl Tracker {
                     } else {
                         (s.local, s.local_port, s.remote, s.remote_port)
                     };
-                    out.push(conn_event(s.proto, src, sp, dst, dp, dir, Some(s.inode), pid));
+                    out.push(conn_event(
+                        s.proto,
+                        src,
+                        sp,
+                        dst,
+                        dp,
+                        dir,
+                        Some(s.inode),
+                        pid,
+                    ));
                 }
             }
         }
@@ -195,7 +253,10 @@ impl Tracker {
                 continue;
             }
             self.recent.insert(k.clone(), now);
-            let m = socks.iter().find(|s| key(s.proto, s.local, s.local_port, s.remote, s.remote_port) == k).map(|s| s.inode);
+            let m = socks
+                .iter()
+                .find(|s| key(s.proto, s.local, s.local_port, s.remote, s.remote_port) == k)
+                .map(|s| s.inode);
             let pid = m.and_then(|ino| self.owner(ino));
             let dir = if self.locals.contains(&net::unmap(t.src)) {
                 "outbound"
@@ -204,7 +265,16 @@ impl Tracker {
             } else {
                 "forwarded"
             };
-            out.push(conn_event(t.proto_name(), t.src, t.sport, t.dst, t.dport, dir, m, pid));
+            out.push(conn_event(
+                t.proto_name(),
+                t.src,
+                t.sport,
+                t.dst,
+                t.dport,
+                dir,
+                m,
+                pid,
+            ));
         }
         self.known = current;
         self.primed = true;
@@ -216,10 +286,20 @@ pub fn run(ctx: Ctx, cfg: NetCfg, ct: Option<Receiver<Tuple>>) {
     let poll = cfg.poll;
     let mut tr = Tracker::new(cfg, Proc::default());
     tr.step(Vec::new());
-    ctx.status("network", Severity::Info, format!("network sensor: socket polling every {} ms", poll.as_millis()));
+    ctx.status(
+        "network",
+        Severity::Info,
+        format!(
+            "network sensor: socket polling every {} ms",
+            poll.as_millis()
+        ),
+    );
     while !ctx.stopped() {
         std::thread::sleep(poll);
-        let tuples: Vec<Tuple> = ct.as_ref().map(|r| r.try_iter().take(10_000).collect()).unwrap_or_default();
+        let tuples: Vec<Tuple> = ct
+            .as_ref()
+            .map(|r| r.try_iter().take(10_000).collect())
+            .unwrap_or_default();
         for e in tr.step(tuples) {
             ctx.send(Raw::Ready(e));
         }
@@ -233,7 +313,11 @@ mod tests {
 
     #[test]
     fn sees_new_connection_with_owner() {
-        let cfg = NetCfg { poll: Duration::from_millis(10), ignore_loopback: false, emit_listen: true };
+        let cfg = NetCfg {
+            poll: Duration::from_millis(10),
+            ignore_loopback: false,
+            emit_listen: true,
+        };
         let mut tr = Tracker::new(cfg, Proc::default());
         tr.step(vec![]);
         let l = TcpListener::bind("127.0.0.1:0").unwrap();
@@ -245,23 +329,50 @@ mod tests {
         assert!(ev.iter().any(|e| e.kind == EventKind::NetListen && e.net.as_ref().unwrap().src_port == port), "{ev:#?}");
         let out = ev
             .iter()
-            .find(|e| e.kind == EventKind::NetConnect && e.net.as_ref().unwrap().dst_port == port && e.net.as_ref().unwrap().direction == "outbound")
+            .find(|e| {
+                e.kind == EventKind::NetConnect
+                    && e.net.as_ref().unwrap().dst_port == port
+                    && e.net.as_ref().unwrap().direction == "outbound"
+            })
             .expect("outbound");
         assert_eq!(out.process.as_ref().unwrap().pid, me);
-        let conns = ev.iter().filter(|e| e.kind == EventKind::NetConnect && (e.net.as_ref().unwrap().dst_port == port || e.net.as_ref().unwrap().src_port == port)).count();
+        let conns = ev
+            .iter()
+            .filter(|e| {
+                e.kind == EventKind::NetConnect
+                    && (e.net.as_ref().unwrap().dst_port == port
+                        || e.net.as_ref().unwrap().src_port == port)
+            })
+            .count();
         assert_eq!(conns, 1, "one event per connection, not one per end");
         // Second step: nothing new, and a conntrack duplicate is suppressed.
         let n = out.net.clone().unwrap();
-        let dup = Tuple { proto: 6, src: n.src_ip.parse().unwrap(), sport: n.src_port, dst: n.dst_ip.parse().unwrap(), dport: n.dst_port };
+        let dup = Tuple {
+            proto: 6,
+            src: n.src_ip.parse().unwrap(),
+            sport: n.src_port,
+            dst: n.dst_ip.parse().unwrap(),
+            dport: n.dst_port,
+        };
         assert!(tr.step(vec![dup]).is_empty());
     }
 
     #[test]
     fn conntrack_only_tuple_is_reported() {
-        let cfg = NetCfg { poll: Duration::from_millis(10), ignore_loopback: true, emit_listen: false };
+        let cfg = NetCfg {
+            poll: Duration::from_millis(10),
+            ignore_loopback: true,
+            emit_listen: false,
+        };
         let mut tr = Tracker::new(cfg, Proc::default());
         tr.step(vec![]);
-        let t = Tuple { proto: 6, src: "10.9.8.7".parse().unwrap(), sport: 1, dst: "10.9.8.6".parse().unwrap(), dport: 2 };
+        let t = Tuple {
+            proto: 6,
+            src: "10.9.8.7".parse().unwrap(),
+            sport: 1,
+            dst: "10.9.8.6".parse().unwrap(),
+            dport: 2,
+        };
         let ev = tr.step(vec![t.clone()]);
         assert_eq!(ev.len(), 1);
         assert_eq!(ev[0].net.as_ref().unwrap().direction, "forwarded");

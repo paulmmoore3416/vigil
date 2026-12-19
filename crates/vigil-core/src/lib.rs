@@ -12,6 +12,7 @@
 //! * [`signals`] – SIGTERM/SIGHUP flags for daemons.
 //! * [`config`] – TOML config loading helpers and well-known paths.
 
+pub mod assets;
 pub mod config;
 pub mod event;
 pub mod hash;

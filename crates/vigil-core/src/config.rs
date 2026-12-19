@@ -15,7 +15,9 @@ use serde::de::DeserializeOwned;
 use std::path::{Path, PathBuf};
 
 fn env_path(var: &str, default: &str) -> PathBuf {
-    std::env::var_os(var).map(PathBuf::from).unwrap_or_else(|| PathBuf::from(default))
+    std::env::var_os(var)
+        .map(PathBuf::from)
+        .unwrap_or_else(|| PathBuf::from(default))
 }
 
 /// Configuration directory (`/etc/vigil`).
@@ -69,6 +71,9 @@ pub fn heartbeat(name: &str) {
 pub fn heartbeat_age(name: &str) -> Option<u64> {
     let raw = std::fs::read_to_string(run_dir().join(format!("{name}.heartbeat"))).ok()?;
     let then: u64 = raw.trim().parse().ok()?;
-    let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).ok()?.as_secs();
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .ok()?
+        .as_secs();
     Some(now.saturating_sub(then))
 }

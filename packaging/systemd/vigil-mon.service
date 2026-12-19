@@ -1,0 +1,38 @@
+[Unit]
+Description=Vigil Monitor — process, network, file and kernel-module telemetry (Sysmon for Linux)
+Documentation=man:vigil-mon(1) https://github.com/paulmmoore3416/vigil
+After=network.target
+
+[Service]
+Type=simple
+ExecStart=/usr/local/bin/vigil-mon run
+ExecReload=/bin/kill -HUP $MAINPID
+Restart=always
+RestartSec=3
+Nice=-5
+# Needs: proc connector + conntrack (NET_ADMIN), fanotify (SYS_ADMIN),
+# reading every /proc/<pid> (SYS_PTRACE, DAC_READ_SEARCH).
+CapabilityBoundingSet=CAP_NET_ADMIN CAP_SYS_ADMIN CAP_SYS_PTRACE CAP_DAC_READ_SEARCH CAP_DAC_OVERRIDE
+AmbientCapabilities=
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=read-only
+ReadWritePaths=/var/log/vigil /var/lib/vigil
+RuntimeDirectory=vigil
+RuntimeDirectoryPreserve=yes
+LogsDirectory=vigil
+StateDirectory=vigil
+PrivateTmp=yes
+ProtectKernelTunables=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+RestrictAddressFamilies=AF_NETLINK AF_UNIX AF_INET AF_INET6
+SystemCallArchitectures=native
+MemoryMax=512M
+
+[Install]
+WantedBy=multi-user.target

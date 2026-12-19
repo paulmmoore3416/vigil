@@ -76,7 +76,7 @@ pub struct CrowdSec {
     /// Log what would be banned without calling cscli.
     #[serde(default = "yes")]
     pub dry_run: bool,
-    #[serde(default = "high")]
+    #[serde(default = "medium")]
     pub min_severity: Severity,
     /// Rules allowed to trigger a ban.
     #[serde(default = "ban_rules")]
@@ -98,6 +98,9 @@ fn yes() -> bool {
 fn high() -> Severity {
     Severity::High
 }
+fn medium() -> Severity {
+    Severity::Medium
+}
 fn rfc() -> SyslogFormat {
     SyslogFormat::Rfc5424
 }
@@ -113,7 +116,15 @@ fn cscli() -> Vec<String> {
 
 impl Default for CrowdSec {
     fn default() -> Self {
-        CrowdSec { enabled: false, dry_run: true, min_severity: high(), rules: ban_rules(), duration: four_h(), command: cscli(), allowlist: vec![] }
+        CrowdSec {
+            enabled: false,
+            dry_run: true,
+            min_severity: medium(),
+            rules: ban_rules(),
+            duration: four_h(),
+            command: cscli(),
+            allowlist: vec![],
+        }
     }
 }
 
@@ -128,7 +139,9 @@ pub struct IntegrationsConfig {
 
 impl IntegrationsConfig {
     pub fn any(&self) -> bool {
-        self.webhooks.iter().any(|w| w.enabled) || self.syslog.as_ref().is_some_and(|s| s.enabled) || self.crowdsec.enabled
+        self.webhooks.iter().any(|w| w.enabled)
+            || self.syslog.as_ref().is_some_and(|s| s.enabled)
+            || self.crowdsec.enabled
     }
     pub fn validate(&self) -> Result<()> {
         for w in &self.webhooks {
@@ -140,7 +153,8 @@ impl IntegrationsConfig {
             parse_target(&s.target)?;
         }
         for a in &self.crowdsec.allowlist {
-            a.parse::<Cidr>().map_err(|e| anyhow::anyhow!("crowdsec allowlist '{a}': {e}"))?;
+            a.parse::<Cidr>()
+                .map_err(|e| anyhow::anyhow!("crowdsec allowlist '{a}': {e}"))?;
         }
         if self.crowdsec.command.is_empty() {
             bail!("crowdsec.command is empty");
@@ -152,7 +166,16 @@ impl IntegrationsConfig {
 /// What the ingest thread hands over.
 #[derive(Debug, Clone)]
 pub enum Notice {
-    Incident { id: i64, rule_id: String, title: String, severity: Severity, entity: String, summary: String, mitre: Vec<String>, ips: Vec<String> },
+    Incident {
+        id: i64,
+        rule_id: String,
+        title: String,
+        severity: Severity,
+        entity: String,
+        summary: String,
+        mitre: Vec<String>,
+        ips: Vec<String>,
+    },
     Record(Box<Record>),
 }
 
@@ -181,10 +204,21 @@ impl Dispatcher {
     pub fn start(cfg: IntegrationsConfig) -> Self {
         let (tx, rx) = sync_channel(1024);
         let stats: SharedStats = Default::default();
-        let syslog_min = cfg.syslog.as_ref().filter(|s| s.enabled).map(|s| s.records_min_severity);
+        let syslog_min = cfg
+            .syslog
+            .as_ref()
+            .filter(|s| s.enabled)
+            .map(|s| s.records_min_severity);
         let st = stats.clone();
-        std::thread::Builder::new().name("integrations".into()).spawn(move || worker(cfg, rx, st)).expect("spawn integrations");
-        Dispatcher { tx, stats, syslog_min }
+        std::thread::Builder::new()
+            .name("integrations".into())
+            .spawn(move || worker(cfg, rx, st))
+            .expect("spawn integrations");
+        Dispatcher {
+            tx,
+            stats,
+            syslog_min,
+        }
     }
 
     pub fn send(&self, n: Notice) {
@@ -201,24 +235,58 @@ impl Dispatcher {
 }
 
 fn worker(cfg: IntegrationsConfig, rx: Receiver<Notice>, stats: SharedStats) {
-    let agent: ureq::Agent = ureq::Agent::config_builder().timeout_global(Some(Duration::from_secs(10))).build().into();
-    let mut syslog = cfg.syslog.clone().filter(|s| s.enabled).map(SyslogSink::new);
+    let agent: ureq::Agent = ureq::Agent::config_builder()
+        .timeout_global(Some(Duration::from_secs(10)))
+        .build()
+        .into();
+    let mut syslog = cfg
+        .syslog
+        .clone()
+        .filter(|s| s.enabled)
+        .map(SyslogSink::new);
     while let Ok(n) = rx.recv() {
         if let Some(s) = syslog.as_mut() {
-            let ok = s.send(&n).map_err(|e| tracing::warn!("syslog: {e:#}")).is_ok();
+            let ok = s
+                .send(&n)
+                .map_err(|e| tracing::warn!("syslog: {e:#}"))
+                .is_ok();
             let mut st = stats.lock().unwrap();
-            if ok { st.syslog_sent += 1 } else { st.syslog_failed += 1 }
+            if ok {
+                st.syslog_sent += 1
+            } else {
+                st.syslog_failed += 1
+            }
         }
-        let Notice::Incident { rule_id, severity, ips, id, .. } = &n else { continue };
-        for w in cfg.webhooks.iter().filter(|w| w.enabled && *severity >= w.min_severity && (w.rules.is_empty() || w.rules.contains(rule_id))) {
-            let ok = post_webhook(&agent, w, &n).map_err(|e| tracing::warn!("webhook {}: {e:#}", w.name)).is_ok();
+        let Notice::Incident {
+            rule_id,
+            severity,
+            ips,
+            id,
+            ..
+        } = &n
+        else {
+            continue;
+        };
+        for w in cfg.webhooks.iter().filter(|w| {
+            w.enabled
+                && *severity >= w.min_severity
+                && (w.rules.is_empty() || w.rules.contains(rule_id))
+        }) {
+            let ok = post_webhook(&agent, w, &n)
+                .map_err(|e| tracing::warn!("webhook {}: {e:#}", w.name))
+                .is_ok();
             let mut st = stats.lock().unwrap();
-            if ok { st.webhook_sent += 1 } else { st.webhook_failed += 1 }
+            if ok {
+                st.webhook_sent += 1
+            } else {
+                st.webhook_failed += 1
+            }
         }
         let cs = &cfg.crowdsec;
         if cs.enabled && *severity >= cs.min_severity && cs.rules.contains(rule_id) {
             for ip in ips {
-                let outcome = crowdsec_ban(cs, ip, &format!("vigil-sentinel {rule_id} incident #{id}"));
+                let outcome =
+                    crowdsec_ban(cs, ip, &format!("vigil-sentinel {rule_id} incident #{id}"));
                 let mut st = stats.lock().unwrap();
                 match outcome {
                     Ok(Ban::Done) => st.crowdsec_bans += 1,
@@ -237,10 +305,22 @@ fn worker(cfg: IntegrationsConfig, rx: Receiver<Notice>, stats: SharedStats) {
 // ---------------------------------------------------------------- webhooks
 
 pub fn webhook_body(f: HookFormat, n: &Notice) -> (Option<&'static str>, String) {
-    let Notice::Incident { id, rule_id, title, severity, entity, summary, mitre, .. } = n else { return (None, String::new()) };
+    let Notice::Incident {
+        id,
+        rule_id,
+        title,
+        severity,
+        entity,
+        summary,
+        mitre,
+        ..
+    } = n
+    else {
+        return (None, String::new());
+    };
     let host = vigil_core::hostname();
     let head = format!("[{}] {rule_id} {title}", severity.as_str().to_uppercase());
-    let text = format!("{head}\nhost: {host}\nentity: {entity}\n{summary}\nincident #{id} · http://127.0.0.1:47190/#incidents");
+    let text = format!("{head}\nhost: {host}\nentity: {entity}\n{summary}\nincident #{id} · http://127.0.0.1:47190/#incident/{id}");
     match f {
         HookFormat::Ntfy => (Some("text/plain"), text),
         HookFormat::Slack => (Some("application/json"), json!({ "text": text }).to_string()),
@@ -272,20 +352,30 @@ fn post_webhook(agent: &ureq::Agent, w: &Webhook, n: &Notice) -> Result<()> {
         req = req.header("Content-Type", c);
     }
     if w.format == HookFormat::Ntfy {
-        if let Notice::Incident { severity, rule_id, title, .. } = n {
+        if let Notice::Incident {
+            severity,
+            rule_id,
+            title,
+            ..
+        } = n
+        {
             let prio = match severity {
                 Severity::Critical => "5",
                 Severity::High => "4",
                 Severity::Medium => "3",
                 _ => "2",
             };
-            req = req.header("Title", format!("Vigil: {rule_id} {title}")).header("Priority", prio).header("Tags", "shield");
+            req = req
+                .header("Title", format!("Vigil: {rule_id} {title}"))
+                .header("Priority", prio)
+                .header("Tags", "shield");
         }
     }
     for (k, v) in &w.headers {
         req = req.header(k, v);
     }
-    req.send(body.as_bytes()).with_context(|| format!("POST {}", w.url))?;
+    req.send(body.as_bytes())
+        .with_context(|| format!("POST {}", w.url))?;
     Ok(())
 }
 
@@ -334,22 +424,48 @@ fn cef_esc(s: &str, header: bool) -> String {
 }
 
 fn sd_esc(s: &str) -> String {
-    s.replace('\\', "\\\\").replace('"', "\\\"").replace(']', "\\]").replace('\n', " ")
+    s.replace('\\', "\\\\")
+        .replace('"', "\\\"")
+        .replace(']', "\\]")
+        .replace('\n', " ")
 }
 
 pub fn syslog_line(f: SyslogFormat, n: &Notice) -> String {
     let host = vigil_core::hostname();
     let now = chrono::Local::now().to_rfc3339_opts(chrono::SecondsFormat::Millis, false);
     let (sev, sig, name, kv): (Severity, String, String, Vec<(&str, String)>) = match n {
-        Notice::Incident { id, rule_id, title, severity, entity, summary, mitre, .. } => (
+        Notice::Incident {
+            id,
+            rule_id,
+            title,
+            severity,
+            entity,
+            summary,
+            mitre,
+            ..
+        } => (
             *severity,
             rule_id.clone(),
             title.clone(),
-            vec![("incident", id.to_string()), ("entity", entity.clone()), ("mitre", mitre.join(",")), ("msg", summary.clone())],
+            vec![
+                ("incident", id.to_string()),
+                ("entity", entity.clone()),
+                ("mitre", mitre.join(",")),
+                ("msg", summary.clone()),
+            ],
         ),
         Notice::Record(r) => {
-            let mut kv = vec![("source", r.source.clone()), ("kind", r.kind.clone()), ("msg", r.summary.clone())];
-            for (k, v) in [("src", &r.src_ip), ("dst", &r.dst_ip), ("comm", &r.comm), ("path", &r.path)] {
+            let mut kv = vec![
+                ("source", r.source.clone()),
+                ("kind", r.kind.clone()),
+                ("msg", r.summary.clone()),
+            ];
+            for (k, v) in [
+                ("src", &r.src_ip),
+                ("dst", &r.dst_ip),
+                ("comm", &r.comm),
+                ("path", &r.path),
+            ] {
                 if let Some(v) = v {
                     kv.push((k, v.clone()));
                 }
@@ -357,12 +473,23 @@ pub fn syslog_line(f: SyslogFormat, n: &Notice) -> String {
             if let Some(p) = r.pid {
                 kv.push(("pid", p.to_string()));
             }
-            (r.severity, r.rule_ids.first().cloned().unwrap_or_else(|| r.kind.clone()), r.title.clone(), kv)
+            (
+                r.severity,
+                r.rule_ids
+                    .first()
+                    .cloned()
+                    .unwrap_or_else(|| r.kind.clone()),
+                r.title.clone(),
+                kv,
+            )
         }
     };
     match f {
         SyslogFormat::Rfc5424 => {
-            let sd: String = kv.iter().map(|(k, v)| format!(" {k}=\"{}\"", sd_esc(&vigil_core::event::truncate(v, 1000)))).collect();
+            let sd: String = kv
+                .iter()
+                .map(|(k, v)| format!(" {k}=\"{}\"", sd_esc(&vigil_core::event::truncate(v, 1000))))
+                .collect();
             format!("<{}>1 {now} {host} vigil-sentinel - {sig} [vigil@32473 severity=\"{}\"{sd}] {name}", pri(sev), sev.as_str())
         }
         SyslogFormat::Cef => {
@@ -388,7 +515,10 @@ pub fn syslog_line(f: SyslogFormat, n: &Notice) -> String {
                         "incident" => "cn1",
                         other => other,
                     };
-                    format!("{key}={}", cef_esc(&vigil_core::event::truncate(v, 1000), false))
+                    format!(
+                        "{key}={}",
+                        cef_esc(&vigil_core::event::truncate(v, 1000), false)
+                    )
                 })
                 .collect();
             format!(
@@ -406,7 +536,11 @@ pub fn syslog_line(f: SyslogFormat, n: &Notice) -> String {
 
 impl SyslogSink {
     fn new(cfg: Syslog) -> Self {
-        SyslogSink { cfg, udp: None, tcp: None }
+        SyslogSink {
+            cfg,
+            udp: None,
+            tcp: None,
+        }
     }
     fn send(&mut self, n: &Notice) -> Result<()> {
         let line = syslog_line(self.cfg.format, n);
@@ -425,11 +559,18 @@ impl SyslogSink {
             }
         } else {
             if self.udp.is_none() {
-                let bind = if addr.starts_with('[') { "[::]:0" } else { "0.0.0.0:0" };
+                let bind = if addr.starts_with('[') {
+                    "[::]:0"
+                } else {
+                    "0.0.0.0:0"
+                };
                 self.udp = Some(UdpSocket::bind(bind)?);
             }
             let b = line.as_bytes();
-            self.udp.as_ref().unwrap().send_to(&b[..b.len().min(8192)], &addr)?;
+            self.udp
+                .as_ref()
+                .unwrap()
+                .send_to(&b[..b.len().min(8192)], &addr)?;
         }
         Ok(())
     }
@@ -445,7 +586,9 @@ pub enum Ban {
 }
 
 pub fn crowdsec_ban(cs: &CrowdSec, ip: &str, reason: &str) -> Result<Ban> {
-    let Ok(addr) = ip.parse::<IpAddr>() else { return Ok(Ban::Skipped("not an IP address".into())) };
+    let Ok(addr) = ip.parse::<IpAddr>() else {
+        return Ok(Ban::Skipped("not an IP address".into()));
+    };
     let addr = vigil_core::net::unmap(addr);
     if vigil_core::net::is_private(addr) || addr.is_unspecified() || addr.is_multicast() {
         return Ok(Ban::Skipped("private/local address".into()));
@@ -456,16 +599,30 @@ pub fn crowdsec_ban(cs: &CrowdSec, ip: &str, reason: &str) -> Result<Ban> {
         }
     }
     if cs.dry_run {
-        tracing::info!("crowdsec (dry-run): would ban {addr} for {} — {reason}", cs.duration);
+        tracing::info!(
+            "crowdsec (dry-run): would ban {addr} for {} — {reason}",
+            cs.duration
+        );
         return Ok(Ban::DryRun);
     }
     let out = Command::new(&cs.command[0])
         .args(&cs.command[1..])
-        .args(["--ip", &addr.to_string(), "--duration", &cs.duration, "--reason", reason])
+        .args([
+            "--ip",
+            &addr.to_string(),
+            "--duration",
+            &cs.duration,
+            "--reason",
+            reason,
+        ])
         .output()
         .with_context(|| format!("running {}", cs.command[0]))?;
     if !out.status.success() {
-        bail!("{}: {}", out.status, String::from_utf8_lossy(&out.stderr).trim());
+        bail!(
+            "{}: {}",
+            out.status,
+            String::from_utf8_lossy(&out.stderr).trim()
+        );
     }
     Ok(Ban::Done)
 }
@@ -481,7 +638,11 @@ pub fn incident_ips(entity: &str, evidence: &[Record]) -> Vec<String> {
     if out.is_empty() {
         for r in evidence {
             for ip in [&r.src_ip, &r.dst_ip].into_iter().flatten() {
-                if ip.parse::<IpAddr>().is_ok_and(|a| !vigil_core::net::is_private(vigil_core::net::unmap(a))) && !out.contains(ip) {
+                if ip
+                    .parse::<IpAddr>()
+                    .is_ok_and(|a| !vigil_core::net::is_private(vigil_core::net::unmap(a)))
+                    && !out.contains(ip)
+                {
                     out.push(ip.clone());
                 }
             }
@@ -515,16 +676,27 @@ mod tests {
         let v: serde_json::Value = serde_json::from_str(&d).unwrap();
         assert_eq!(v["embeds"][0]["fields"][2]["value"], "T1046");
         let (_, s) = webhook_body(HookFormat::Slack, &inc());
-        assert!(serde_json::from_str::<serde_json::Value>(&s).unwrap()["text"].as_str().unwrap().contains("[HIGH] VS-1004"));
+        assert!(
+            serde_json::from_str::<serde_json::Value>(&s).unwrap()["text"]
+                .as_str()
+                .unwrap()
+                .contains("[HIGH] VS-1004")
+        );
         let (_, j) = webhook_body(HookFormat::Json, &inc());
-        assert_eq!(serde_json::from_str::<serde_json::Value>(&j).unwrap()["incident"], 7);
+        assert_eq!(
+            serde_json::from_str::<serde_json::Value>(&j).unwrap()["incident"],
+            7
+        );
     }
 
     #[test]
     fn syslog_formats() {
         let l = syslog_line(SyslogFormat::Rfc5424, &inc());
         assert!(l.starts_with("<163>1 "), "{l}");
-        assert!(l.contains("msg=\"17 distinct ports in 60s | from \\\"x\\\"\""), "{l}");
+        assert!(
+            l.contains("msg=\"17 distinct ports in 60s | from \\\"x\\\"\""),
+            "{l}"
+        );
         let c = syslog_line(SyslogFormat::Cef, &inc());
         assert!(c.contains("CEF:0|Vigil|Sentinel|"), "{c}");
         assert!(c.contains("|VS-1004|Inbound port scan|8|"), "{c}");
@@ -536,18 +708,44 @@ mod tests {
     fn crowdsec_safety_and_command() {
         let d = tempfile::tempdir().unwrap();
         let out = d.path().join("argv");
-        let mut cs = CrowdSec { enabled: true, ..Default::default() };
-        assert_eq!(crowdsec_ban(&cs, "192.168.1.9", "r").unwrap(), Ban::Skipped("private/local address".into()));
-        assert_eq!(crowdsec_ban(&cs, "100.101.1.1", "r").unwrap(), Ban::Skipped("private/local address".into()));
+        let mut cs = CrowdSec {
+            enabled: true,
+            ..Default::default()
+        };
+        assert_eq!(
+            crowdsec_ban(&cs, "192.168.1.9", "r").unwrap(),
+            Ban::Skipped("private/local address".into())
+        );
+        assert_eq!(
+            crowdsec_ban(&cs, "100.101.1.1", "r").unwrap(),
+            Ban::Skipped("private/local address".into())
+        );
         assert_eq!(crowdsec_ban(&cs, "203.0.113.9", "r").unwrap(), Ban::DryRun);
         cs.allowlist = vec!["203.0.113.0/24".into()];
-        assert!(matches!(crowdsec_ban(&cs, "203.0.113.9", "r").unwrap(), Ban::Skipped(_)));
+        assert!(matches!(
+            crowdsec_ban(&cs, "203.0.113.9", "r").unwrap(),
+            Ban::Skipped(_)
+        ));
         cs.allowlist.clear();
         cs.dry_run = false;
-        cs.command = vec!["sh".into(), "-c".into(), format!("echo \"$@\" > {}", out.display()), "sh".into()];
-        assert_eq!(crowdsec_ban(&cs, "203.0.113.9", "vigil VS-1004").unwrap(), Ban::Done);
-        assert_eq!(std::fs::read_to_string(&out).unwrap().trim(), "--ip 203.0.113.9 --duration 4h --reason vigil VS-1004");
-        assert_eq!(incident_ips("src_ip=198.51.100.4", &[]), vec!["198.51.100.4"]);
+        cs.command = vec![
+            "sh".into(),
+            "-c".into(),
+            format!("echo \"$@\" > {}", out.display()),
+            "sh".into(),
+        ];
+        assert_eq!(
+            crowdsec_ban(&cs, "203.0.113.9", "vigil VS-1004").unwrap(),
+            Ban::Done
+        );
+        assert_eq!(
+            std::fs::read_to_string(&out).unwrap().trim(),
+            "--ip 203.0.113.9 --duration 4h --reason vigil VS-1004"
+        );
+        assert_eq!(
+            incident_ips("src_ip=198.51.100.4", &[]),
+            vec!["198.51.100.4"]
+        );
     }
 
     #[test]
@@ -574,16 +772,33 @@ mod tests {
             let mut body = vec![0; len];
             r.read_exact(&mut body).unwrap();
             let mut w = s;
-            w.write_all(b"HTTP/1.1 200 OK\r\ncontent-length: 0\r\n\r\n").unwrap();
+            w.write_all(b"HTTP/1.1 200 OK\r\ncontent-length: 0\r\n\r\n")
+                .unwrap();
             (head, String::from_utf8(body).unwrap())
         });
         // syslog receiver
         let udp = UdpSocket::bind("127.0.0.1:0").unwrap();
         udp.set_read_timeout(Some(Duration::from_secs(5))).unwrap();
         let cfg = IntegrationsConfig {
-            webhooks: vec![Webhook { name: "t".into(), url: hook_url, format: HookFormat::Ntfy, min_severity: Severity::Medium, rules: vec![], headers: Default::default(), enabled: true }],
-            syslog: Some(Syslog { target: format!("udp://{}", udp.local_addr().unwrap()), format: SyslogFormat::Rfc5424, records_min_severity: Severity::High, enabled: true }),
-            crowdsec: CrowdSec { enabled: true, ..Default::default() },
+            webhooks: vec![Webhook {
+                name: "t".into(),
+                url: hook_url,
+                format: HookFormat::Ntfy,
+                min_severity: Severity::Medium,
+                rules: vec![],
+                headers: Default::default(),
+                enabled: true,
+            }],
+            syslog: Some(Syslog {
+                target: format!("udp://{}", udp.local_addr().unwrap()),
+                format: SyslogFormat::Rfc5424,
+                records_min_severity: Severity::High,
+                enabled: true,
+            }),
+            crowdsec: CrowdSec {
+                enabled: true,
+                ..Default::default()
+            },
         };
         cfg.validate().unwrap();
         let d = Dispatcher::start(cfg);
@@ -592,10 +807,16 @@ mod tests {
         let n = udp.recv(&mut buf).unwrap();
         assert!(std::str::from_utf8(&buf[..n]).unwrap().contains("VS-1004"));
         let (head, body) = srv.join().unwrap();
-        assert!(head.to_ascii_lowercase().contains("title: vigil: vs-1004"), "{head}");
+        assert!(
+            head.to_ascii_lowercase().contains("title: vigil: vs-1004"),
+            "{head}"
+        );
         assert!(body.contains("entity: src_ip=203.0.113.9"));
         std::thread::sleep(Duration::from_millis(100));
         let st = d.stats.lock().unwrap().clone();
-        assert_eq!((st.webhook_sent, st.syslog_sent, st.crowdsec_dry_run), (1, 1, 1));
+        assert_eq!(
+            (st.webhook_sent, st.syslog_sent, st.crowdsec_dry_run),
+            (1, 1, 1)
+        );
     }
 }

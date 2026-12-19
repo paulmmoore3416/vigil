@@ -29,10 +29,26 @@ const EV_HDR: usize = 16;
 /// A decoded proc connector event.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ProcEvent {
-    Fork { parent_tgid: i32, child_pid: i32, child_tgid: i32 },
-    Exec { pid: i32, tgid: i32 },
-    Uid { pid: i32, tgid: i32, ruid: u32, euid: u32 },
-    Exit { pid: i32, tgid: i32, code: u32 },
+    Fork {
+        parent_tgid: i32,
+        child_pid: i32,
+        child_tgid: i32,
+    },
+    Exec {
+        pid: i32,
+        tgid: i32,
+    },
+    Uid {
+        pid: i32,
+        tgid: i32,
+        ruid: u32,
+        euid: u32,
+    },
+    Exit {
+        pid: i32,
+        tgid: i32,
+        code: u32,
+    },
     Other(u32),
 }
 
@@ -54,10 +70,26 @@ pub fn decode(payload: &[u8]) -> Option<ProcEvent> {
     let what = u32_at(ev, 0)?;
     let u = ev.get(EV_HDR..)?;
     Some(match what {
-        PROC_EVENT_FORK => ProcEvent::Fork { parent_tgid: i32_at(u, 4)?, child_pid: i32_at(u, 8)?, child_tgid: i32_at(u, 12)? },
-        PROC_EVENT_EXEC => ProcEvent::Exec { pid: i32_at(u, 0)?, tgid: i32_at(u, 4)? },
-        PROC_EVENT_UID => ProcEvent::Uid { pid: i32_at(u, 0)?, tgid: i32_at(u, 4)?, ruid: u32_at(u, 8)?, euid: u32_at(u, 12)? },
-        PROC_EVENT_EXIT => ProcEvent::Exit { pid: i32_at(u, 0)?, tgid: i32_at(u, 4)?, code: u32_at(u, 8)? },
+        PROC_EVENT_FORK => ProcEvent::Fork {
+            parent_tgid: i32_at(u, 4)?,
+            child_pid: i32_at(u, 8)?,
+            child_tgid: i32_at(u, 12)?,
+        },
+        PROC_EVENT_EXEC => ProcEvent::Exec {
+            pid: i32_at(u, 0)?,
+            tgid: i32_at(u, 4)?,
+        },
+        PROC_EVENT_UID => ProcEvent::Uid {
+            pid: i32_at(u, 0)?,
+            tgid: i32_at(u, 4)?,
+            ruid: u32_at(u, 8)?,
+            euid: u32_at(u, 12)?,
+        },
+        PROC_EVENT_EXIT => ProcEvent::Exit {
+            pid: i32_at(u, 0)?,
+            tgid: i32_at(u, 4)?,
+            code: u32_at(u, 8)?,
+        },
         other => ProcEvent::Other(other),
     })
 }
@@ -88,17 +120,29 @@ pub fn run(ctx: Ctx, sock: NlSocket, emit_exit: bool) {
     let proc = Proc::default();
     let me = std::process::id() as i32;
     let mut buf = vec![0u8; 64 * 1024];
-    ctx.status("process", Severity::Info, "process sensor: netlink proc connector active");
+    ctx.status(
+        "process",
+        Severity::Info,
+        "process sensor: netlink proc connector active",
+    );
     while !ctx.stopped() {
         let n = match sock.recv(&mut buf) {
             Ok(0) => continue,
             Ok(n) => n,
             Err(e) if e.raw_os_error() == Some(libc::ENOBUFS) => {
-                ctx.status("process", Severity::Low, "proc connector overrun: events were lost (ENOBUFS)");
+                ctx.status(
+                    "process",
+                    Severity::Low,
+                    "proc connector overrun: events were lost (ENOBUFS)",
+                );
                 continue;
             }
             Err(e) => {
-                ctx.status("process", Severity::Medium, format!("proc connector failed: {e}"));
+                ctx.status(
+                    "process",
+                    Severity::Medium,
+                    format!("proc connector failed: {e}"),
+                );
                 break;
             }
         };
@@ -108,20 +152,45 @@ pub fn run(ctx: Ctx, sock: NlSocket, emit_exit: bool) {
             }
             match decode(payload) {
                 Some(ProcEvent::Exec { pid, tgid }) if pid == tgid && tgid != me => {
-                    ctx.send(Raw::Exec { pid: tgid, info: proc.process_info(tgid) });
+                    ctx.send(Raw::Exec {
+                        pid: tgid,
+                        info: proc.process_info(tgid),
+                    });
                 }
                 Some(ProcEvent::Exit { pid, tgid, code }) if pid == tgid && emit_exit => {
-                    ctx.send(Raw::Exit { pid: tgid, code: (code >> 8) as i32 });
+                    ctx.send(Raw::Exit {
+                        pid: tgid,
+                        code: (code >> 8) as i32,
+                    });
                 }
                 Some(ProcEvent::Exit { pid, tgid, .. }) if pid == tgid => {
                     // Still forward so the pipeline cache is pruned; pipeline decides not to emit.
-                    ctx.send(Raw::Exit { pid: tgid, code: i32::MIN });
+                    ctx.send(Raw::Exit {
+                        pid: tgid,
+                        code: i32::MIN,
+                    });
                 }
-                Some(ProcEvent::Fork { parent_tgid, child_pid, child_tgid }) if child_pid == child_tgid => {
-                    ctx.send(Raw::Fork { parent: parent_tgid, child: child_tgid });
+                Some(ProcEvent::Fork {
+                    parent_tgid,
+                    child_pid,
+                    child_tgid,
+                }) if child_pid == child_tgid => {
+                    ctx.send(Raw::Fork {
+                        parent: parent_tgid,
+                        child: child_tgid,
+                    });
                 }
-                Some(ProcEvent::Uid { pid, tgid, ruid, euid }) if pid == tgid => {
-                    ctx.send(Raw::Cred { pid: tgid, ruid, euid });
+                Some(ProcEvent::Uid {
+                    pid,
+                    tgid,
+                    ruid,
+                    euid,
+                }) if pid == tgid => {
+                    ctx.send(Raw::Cred {
+                        pid: tgid,
+                        ruid,
+                        euid,
+                    });
                 }
                 _ => {}
             }
@@ -152,13 +221,35 @@ mod tests {
 
     #[test]
     fn decodes_events() {
-        assert_eq!(decode(&ev(PROC_EVENT_EXEC, &[10, 10])), Some(ProcEvent::Exec { pid: 10, tgid: 10 }));
+        assert_eq!(
+            decode(&ev(PROC_EVENT_EXEC, &[10, 10])),
+            Some(ProcEvent::Exec { pid: 10, tgid: 10 })
+        );
         assert_eq!(
             decode(&ev(PROC_EVENT_FORK, &[1, 1, 20, 20])),
-            Some(ProcEvent::Fork { parent_tgid: 1, child_pid: 20, child_tgid: 20 })
+            Some(ProcEvent::Fork {
+                parent_tgid: 1,
+                child_pid: 20,
+                child_tgid: 20
+            })
         );
-        assert_eq!(decode(&ev(PROC_EVENT_UID, &[5, 5, 1000, 0])), Some(ProcEvent::Uid { pid: 5, tgid: 5, ruid: 1000, euid: 0 }));
-        assert_eq!(decode(&ev(PROC_EVENT_EXIT, &[7, 7, 256, 17, 1, 1])), Some(ProcEvent::Exit { pid: 7, tgid: 7, code: 256 }));
+        assert_eq!(
+            decode(&ev(PROC_EVENT_UID, &[5, 5, 1000, 0])),
+            Some(ProcEvent::Uid {
+                pid: 5,
+                tgid: 5,
+                ruid: 1000,
+                euid: 0
+            })
+        );
+        assert_eq!(
+            decode(&ev(PROC_EVENT_EXIT, &[7, 7, 256, 17, 1, 1])),
+            Some(ProcEvent::Exit {
+                pid: 7,
+                tgid: 7,
+                code: 256
+            })
+        );
         let mut bad = ev(PROC_EVENT_EXEC, &[1, 1]);
         bad[0] = 9;
         assert_eq!(decode(&bad), None);

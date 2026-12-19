@@ -112,7 +112,13 @@ impl Default for OutputCfg {
 
 impl Default for ProcessCfg {
     fn default() -> Self {
-        ProcessCfg { enabled: true, backend: "auto".into(), poll_ms: 250, emit_exit: true, hash: true }
+        ProcessCfg {
+            enabled: true,
+            backend: "auto".into(),
+            poll_ms: 250,
+            emit_exit: true,
+            hash: true,
+        }
     }
 }
 
@@ -175,7 +181,10 @@ impl Default for FileCfgToml {
 
 impl Default for ModulesCfg {
     fn default() -> Self {
-        ModulesCfg { enabled: true, poll_secs: 5 }
+        ModulesCfg {
+            enabled: true,
+            poll_secs: 5,
+        }
     }
 }
 

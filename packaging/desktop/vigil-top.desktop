@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Vigil Process Explorer
+GenericName=Process Explorer
+Comment=Process tree, network sockets and suspicious-process heuristics
+Exec=xdg-terminal-exec vigil-top
+Icon=utilities-system-monitor
+Terminal=false
+Categories=System;Monitor;Security;
+Keywords=process;task;manager;explorer;security;

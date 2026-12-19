@@ -162,7 +162,11 @@ impl CCond {
             .glob
             .iter()
             .flatten()
-            .map(|g| Glob::new(g).map(|g| g.compile_matcher()).with_context(|| format!("bad glob '{g}'")))
+            .map(|g| {
+                Glob::new(g)
+                    .map(|g| g.compile_matcher())
+                    .with_context(|| format!("bad glob '{g}'"))
+            })
             .collect::<Result<Vec<_>>>()?;
         let regex = c
             .regex
@@ -177,7 +181,11 @@ impl CCond {
             .map(|s| s.parse::<Cidr>().map_err(anyhow::Error::msg))
             .collect::<Result<Vec<_>>>()?;
         let v = |o: &Option<Vec<String>>| o.clone().unwrap_or_default();
-        let lower = |o: &Option<Vec<String>>| v(o).into_iter().map(|s| s.to_lowercase()).collect::<Vec<_>>();
+        let lower = |o: &Option<Vec<String>>| {
+            v(o).into_iter()
+                .map(|s| s.to_lowercase())
+                .collect::<Vec<_>>()
+        };
         let has_value_test = c.any.is_some()
             || c.any_ci.is_some()
             || c.glob.is_some()
@@ -208,14 +216,16 @@ impl CCond {
     fn test_one(&self, s: &str, num: Option<f64>) -> bool {
         let lc = s.to_lowercase();
         (self.any.is_empty() || self.any.iter().any(|a| a == s))
-            && (self.any_ci.is_empty() || self.any_ci.iter().any(|a| *a == lc))
+            && (self.any_ci.is_empty() || self.any_ci.contains(&lc))
             && (self.glob.is_empty() || self.glob.iter().any(|g| g.is_match(s)))
             && (self.regex.is_empty() || self.regex.iter().any(|r| r.is_match(s)))
             && (self.prefix.is_empty() || self.prefix.iter().any(|p| s.starts_with(p.as_str())))
             && (self.suffix.is_empty() || self.suffix.iter().any(|p| s.ends_with(p.as_str())))
             && (self.contains.is_empty() || self.contains.iter().any(|p| lc.contains(p.as_str())))
             && (self.cidr.is_empty()
-                || s.parse::<IpAddr>().map(|ip| self.cidr.iter().any(|c| c.contains(ip))).unwrap_or(false))
+                || s.parse::<IpAddr>()
+                    .map(|ip| self.cidr.iter().any(|c| c.contains(ip)))
+                    .unwrap_or(false))
             && self.gt.is_none_or(|g| num.is_some_and(|n| n > g))
             && self.lt.is_none_or(|l| num.is_some_and(|n| n < l))
     }
@@ -301,8 +311,16 @@ impl Matcher {
     ) -> Result<Self> {
         Ok(Matcher {
             matches: compile_block(matches)?,
-            any_of: any_of.iter().map(compile_block).collect::<Result<Vec<_>>>().context("any_of")?,
-            exclude: exclude.iter().map(compile_block).collect::<Result<Vec<_>>>().context("exclude")?,
+            any_of: any_of
+                .iter()
+                .map(compile_block)
+                .collect::<Result<Vec<_>>>()
+                .context("any_of")?,
+            exclude: exclude
+                .iter()
+                .map(compile_block)
+                .collect::<Result<Vec<_>>>()
+                .context("exclude")?,
         })
     }
 
@@ -323,7 +341,14 @@ pub struct Rule {
 }
 
 fn compile_block(b: &BTreeMap<String, Cond>) -> Result<Vec<(String, CCond)>> {
-    b.iter().map(|(k, c)| Ok((k.clone(), CCond::compile(c).with_context(|| format!("field '{k}'"))?))).collect()
+    b.iter()
+        .map(|(k, c)| {
+            Ok((
+                k.clone(),
+                CCond::compile(c).with_context(|| format!("field '{k}'"))?,
+            ))
+        })
+        .collect()
 }
 
 fn block_matches(block: &[(String, CCond)], v: &Value) -> bool {
@@ -335,7 +360,8 @@ impl Rule {
         if def.id.trim().is_empty() {
             bail!("rule with empty id");
         }
-        let matcher = Matcher::compile(&def.matches, &def.any_of, &def.exclude).with_context(|| format!("rule {}", def.id))?;
+        let matcher = Matcher::compile(&def.matches, &def.any_of, &def.exclude)
+            .with_context(|| format!("rule {}", def.id))?;
         Ok(Rule { def, matcher })
     }
 
@@ -426,10 +452,12 @@ impl RuleSet {
             vec![path.to_path_buf()]
         };
         for f in files {
-            let src = std::fs::read_to_string(&f).with_context(|| format!("reading {}", f.display()))?;
+            let src =
+                std::fs::read_to_string(&f).with_context(|| format!("reading {}", f.display()))?;
             let more = RuleSet::from_toml(&src).with_context(|| format!("in {}", f.display()))?;
             for r in more.rules {
-                self.push(r).with_context(|| format!("in {}", f.display()))?;
+                self.push(r)
+                    .with_context(|| format!("in {}", f.display()))?;
             }
         }
         Ok(())
@@ -445,7 +473,13 @@ impl RuleSet {
     /// Evaluate every rule; returns those that matched, in order.
     pub fn evaluate(&self, e: &Event) -> Verdict<'_> {
         let v = e.to_value();
-        Verdict { matched: self.rules.iter().filter(|r| r.matches_value(e.kind, &v)).collect() }
+        Verdict {
+            matched: self
+                .rules
+                .iter()
+                .filter(|r| r.matches_value(e.kind, &v))
+                .collect(),
+        }
     }
 
     /// Evaluate and annotate the event in place. Returns the verdict.
@@ -497,8 +531,18 @@ action = "drop"
 
     fn exec(exe: &str, parent: &str, cmd: &str) -> Event {
         let mut e = Event::new("t", EventKind::ProcessExec);
-        e.process = Some(ProcessInfo { pid: 2, exe: exe.into(), cmdline: cmd.into(), comm: "x".into(), ..Default::default() });
-        e.parent = Some(ProcessInfo { pid: 1, comm: parent.into(), ..Default::default() });
+        e.process = Some(ProcessInfo {
+            pid: 2,
+            exe: exe.into(),
+            cmdline: cmd.into(),
+            comm: "x".into(),
+            ..Default::default()
+        });
+        e.parent = Some(ProcessInfo {
+            pid: 1,
+            comm: parent.into(),
+            ..Default::default()
+        });
         e
     }
 
@@ -523,7 +567,12 @@ action = "drop"
     fn cidr_not_and_numeric() {
         let rs = RuleSet::from_toml(RULES).unwrap();
         let mut e = Event::new("t", EventKind::NetConnect);
-        e.net = Some(NetInfo { proto: "tcp".into(), dst_ip: "8.8.8.8".into(), dst_port: 4444, ..Default::default() });
+        e.net = Some(NetInfo {
+            proto: "tcp".into(),
+            dst_ip: "8.8.8.8".into(),
+            dst_port: 4444,
+            ..Default::default()
+        });
         let v = rs.evaluate(&e);
         assert_eq!(v.matched.len(), 1);
         assert!(!v.alert());
@@ -538,7 +587,11 @@ action = "drop"
     fn drop_and_kinds_wildcard() {
         let rs = RuleSet::from_toml(RULES).unwrap();
         let mut e = Event::new("t", EventKind::ProcessExit);
-        e.process = Some(ProcessInfo { pid: 9, comm: "kworker/0:1".into(), ..Default::default() });
+        e.process = Some(ProcessInfo {
+            pid: 9,
+            comm: "kworker/0:1".into(),
+            ..Default::default()
+        });
         let v = rs.apply(&mut e);
         assert!(v.dropped());
         assert!(e.rules.is_empty(), "drop rules do not annotate");
@@ -558,9 +611,17 @@ title = "has rule T-9 and a file"
         )
         .unwrap();
         let mut e = Event::new("t", EventKind::FileCreate);
-        e.rules.push(RuleHit { id: "T-9".into(), title: "".into(), severity: Severity::Low, mitre: vec![] });
+        e.rules.push(RuleHit {
+            id: "T-9".into(),
+            title: "".into(),
+            severity: Severity::Low,
+            mitre: vec![],
+        });
         assert!(rs.evaluate(&e).matched.is_empty());
-        e.file = Some(crate::event::FileInfo { path: "/tmp/x".into(), ..Default::default() });
+        e.file = Some(crate::event::FileInfo {
+            path: "/tmp/x".into(),
+            ..Default::default()
+        });
         assert_eq!(rs.evaluate(&e).matched.len(), 1);
     }
 
@@ -580,7 +641,11 @@ kinds = ["file_modify", "file_rename"]
         )
         .unwrap();
         let mut e = Event::new("t", EventKind::FileRename);
-        e.file = Some(crate::event::FileInfo { path: "/etc/nshadow".into(), target: Some("/etc/shadow".into()), sha256: None });
+        e.file = Some(crate::event::FileInfo {
+            path: "/etc/nshadow".into(),
+            target: Some("/etc/shadow".into()),
+            sha256: None,
+        });
         assert_eq!(rs.evaluate(&e).matched.len(), 1);
         e.file.as_mut().unwrap().target = Some("/etc/other".into());
         assert!(rs.evaluate(&e).matched.is_empty());
@@ -588,8 +653,13 @@ kinds = ["file_modify", "file_rename"]
 
     #[test]
     fn errors_are_reported() {
-        assert!(RuleSet::from_toml("[[rule]]\nid='x'\ntitle='t'\n[rule.match]\n'a'={regex=['(']}").is_err());
-        assert!(RuleSet::from_toml("[[rule]]\nid='x'\ntitle='t'\n[[rule]]\nid='x'\ntitle='u'").is_err());
+        assert!(
+            RuleSet::from_toml("[[rule]]\nid='x'\ntitle='t'\n[rule.match]\n'a'={regex=['(']}")
+                .is_err()
+        );
+        assert!(
+            RuleSet::from_toml("[[rule]]\nid='x'\ntitle='t'\n[[rule]]\nid='x'\ntitle='u'").is_err()
+        );
         assert!(RuleSet::from_toml("[[rule]]\nid='x'\ntitle='t'\nbogus=1").is_err());
     }
 }

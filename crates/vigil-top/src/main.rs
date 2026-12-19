@@ -36,6 +36,7 @@ struct Cli {
 }
 
 fn main() -> Result<()> {
+    vigil_core::assets::maybe_generate(<Cli as clap::CommandFactory>::command());
     let cli = Cli::parse();
     let collector = model::Collector::new(Proc::new(&cli.proc_root));
 
@@ -44,8 +45,15 @@ fn main() -> Result<()> {
         c.collect(false);
         std::thread::sleep(Duration::from_millis(300));
         let mut snap = c.collect(true);
-        let f = if cli.suspicious { "!".to_string() } else { cli.filter.clone().unwrap_or_default() };
-        let keep: Vec<_> = model::filter(&snap.procs, &f, true).into_iter().cloned().collect();
+        let f = if cli.suspicious {
+            "!".to_string()
+        } else {
+            cli.filter.clone().unwrap_or_default()
+        };
+        let keep: Vec<_> = model::filter(&snap.procs, &f, true)
+            .into_iter()
+            .cloned()
+            .collect();
         snap.procs = keep;
         println!("{}", serde_json::to_string_pretty(&snap)?);
         return Ok(());

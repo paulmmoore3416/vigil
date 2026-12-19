@@ -20,7 +20,11 @@ use vigil_core::procfs::Proc;
 use vigil_core::rules::RuleSet;
 
 #[derive(Parser, Debug)]
-#[command(name = "vigil-guard", version, about = "Attack Surface Reduction: rule-based exec blocking via fanotify")]
+#[command(
+    name = "vigil-guard",
+    version,
+    about = "Attack Surface Reduction: rule-based exec blocking via fanotify"
+)]
 struct Cli {
     #[arg(short, long, global = true, env = "VIGIL_GUARD_CONFIG")]
     config: Option<PathBuf>,
@@ -82,11 +86,18 @@ fn load_rules(paths: &[PathBuf]) -> Result<RuleSet> {
 
 fn main() -> Result<()> {
     tracing_subscriber::fmt()
-        .with_env_filter(tracing_subscriber::EnvFilter::try_from_env("VIGIL_LOG_LEVEL").unwrap_or_else(|_| "info".into()))
+        .with_env_filter(
+            tracing_subscriber::EnvFilter::try_from_env("VIGIL_LOG_LEVEL")
+                .unwrap_or_else(|_| "info".into()),
+        )
         .with_writer(std::io::stderr)
         .init();
+    vigil_core::assets::maybe_generate(<Cli as clap::CommandFactory>::command());
     let cli = Cli::parse();
-    let cfg_path = cli.config.clone().unwrap_or_else(|| vigil_core::config::etc_dir().join("guard.toml"));
+    let cfg_path = cli
+        .config
+        .clone()
+        .unwrap_or_else(|| vigil_core::config::etc_dir().join("guard.toml"));
     let mut cfg: GuardConfig = vigil_core::config::load_or_default(&cfg_path)?;
     if !cli.rules.is_empty() {
         cfg.rules = cli.rules.clone();
@@ -98,41 +109,119 @@ fn main() -> Result<()> {
         }
         Cmd::Check => {
             let rs = load_rules(&cfg.rules)?;
-            let deny = rs.rules.iter().filter(|r| r.def.action == vigil_core::rules::Action::Deny).count();
-            let allow = rs.rules.iter().filter(|r| r.def.action == vigil_core::rules::Action::Allow).count();
-            println!("config  {} ({})", cfg_path.display(), if cfg_path.exists() { "found" } else { "defaults" });
-            println!("mode    {:?}{}", cfg.mode, if cfg.mode == Mode::Audit { " – nothing will be blocked" } else { " – deny rules BLOCK" });
-            println!("rules   {} ({deny} deny, {allow} allow, {} other)", rs.len(), rs.len() - deny - allow);
+            let deny = rs
+                .rules
+                .iter()
+                .filter(|r| r.def.action == vigil_core::rules::Action::Deny)
+                .count();
+            let allow = rs
+                .rules
+                .iter()
+                .filter(|r| r.def.action == vigil_core::rules::Action::Allow)
+                .count();
+            println!(
+                "config  {} ({})",
+                cfg_path.display(),
+                if cfg_path.exists() {
+                    "found"
+                } else {
+                    "defaults"
+                }
+            );
+            println!(
+                "mode    {:?}{}",
+                cfg.mode,
+                if cfg.mode == Mode::Audit {
+                    " – nothing will be blocked"
+                } else {
+                    " – deny rules BLOCK"
+                }
+            );
+            println!(
+                "rules   {} ({deny} deny, {allow} allow, {} other)",
+                rs.len(),
+                rs.len() - deny - allow
+            );
             println!("root    never_deny_root = {}", cfg.never_deny_root);
-            println!("break   touch {} to allow everything", cfg.disable_file.display());
+            println!(
+                "break   touch {} to allow everything",
+                cfg.disable_file.display()
+            );
             Engine::new(&cfg, rs)?;
             Ok(())
         }
-        Cmd::Simulate { actor_pid, actor_comm, actor_uid, target, mode } => {
-            cfg.mode = if mode == "audit" { Mode::Audit } else { Mode::Enforce };
+        Cmd::Simulate {
+            actor_pid,
+            actor_comm,
+            actor_uid,
+            target,
+            mode,
+        } => {
+            cfg.mode = if mode == "audit" {
+                Mode::Audit
+            } else {
+                Mode::Enforce
+            };
             let mut eng = Engine::new(&cfg, load_rules(&cfg.rules)?)?;
             let actor = match (actor_pid, actor_comm) {
-                (_, Some(c)) => vigil_core::event::ProcessInfo { pid: 1, comm: c.clone(), exe: format!("/usr/bin/{c}"), uid: actor_uid, ..Default::default() },
+                (_, Some(c)) => vigil_core::event::ProcessInfo {
+                    pid: 1,
+                    comm: c.clone(),
+                    exe: format!("/usr/bin/{c}"),
+                    uid: actor_uid,
+                    ..Default::default()
+                },
                 (Some(p), None) => fan::actor(&Proc::default(), p),
-                (None, None) => fan::actor(&Proc::default(), std::os::unix::process::parent_id() as i32),
+                (None, None) => {
+                    fan::actor(&Proc::default(), std::os::unix::process::parent_id() as i32)
+                }
             };
-            let is_script = std::fs::read(&target).map(|b| b.starts_with(b"#!")).unwrap_or(false);
-            let o = eng.decide(&Request { actor: actor.clone(), target: target.clone(), is_script }, Instant::now());
-            println!("actor   {} [{}] uid {} ({})", actor.comm, actor.pid, actor.uid, actor.exe);
-            println!("target  {target}{}", if is_script { " (script)" } else { "" });
+            let is_script = std::fs::read(&target)
+                .map(|b| b.starts_with(b"#!"))
+                .unwrap_or(false);
+            let o = eng.decide(
+                &Request {
+                    actor: actor.clone(),
+                    target: target.clone(),
+                    is_script,
+                },
+                Instant::now(),
+            );
+            println!(
+                "actor   {} [{}] uid {} ({})",
+                actor.comm, actor.pid, actor.uid, actor.exe
+            );
+            println!(
+                "target  {target}{}",
+                if is_script { " (script)" } else { "" }
+            );
             println!("verdict {}", o.verdict.as_str().to_uppercase());
             println!("reason  {}", o.reason);
             if let Some(e) = o.event {
                 for r in e.rules {
-                    println!("rule    {} {} [{}] {}", r.id, r.title, r.severity, r.mitre.join(","));
+                    println!(
+                        "rule    {} {} [{}] {}",
+                        r.id,
+                        r.title,
+                        r.severity,
+                        r.mitre.join(",")
+                    );
                 }
             }
             std::process::exit(if o.verdict == Verdict::Deny { 1 } else { 0 });
         }
-        Cmd::Replay { events, verbose } => replay(&cfg, &events.unwrap_or_else(vigil_core::config::events_path), verbose),
+        Cmd::Replay { events, verbose } => replay(
+            &cfg,
+            &events.unwrap_or_else(vigil_core::config::events_path),
+            verbose,
+        ),
         Cmd::Run { mode } => {
             if let Some(m) = mode {
-                cfg.mode = if m == "enforce" { Mode::Enforce } else { Mode::Audit };
+                cfg.mode = if m == "enforce" {
+                    Mode::Enforce
+                } else {
+                    Mode::Audit
+                };
             }
             run(cfg)
         }
@@ -151,11 +240,15 @@ fn replay(cfg: &GuardConfig, path: &Path, verbose: bool) -> Result<()> {
     let (mut n, mut blocked, mut audited) = (0u64, 0u64, 0u64);
     for line in std::io::BufReader::new(f).lines() {
         let line = line?;
-        let Ok(e) = serde_json::from_str::<vigil_core::Event>(&line) else { continue };
+        let Ok(e) = serde_json::from_str::<vigil_core::Event>(&line) else {
+            continue;
+        };
         if e.kind != vigil_core::EventKind::ProcessExec {
             continue;
         }
-        let (Some(p), Some(parent)) = (e.process, e.parent) else { continue };
+        let (Some(p), Some(parent)) = (e.process, e.parent) else {
+            continue;
+        };
         if p.exe.is_empty() {
             continue;
         }
@@ -163,16 +256,37 @@ fn replay(cfg: &GuardConfig, path: &Path, verbose: bool) -> Result<()> {
         let mut actor = parent.clone();
         actor.uid = p.uid; // exec runs with the child's credentials
         actor.pid = p.pid;
-        let o = eng.decide(&Request { actor, target: p.exe.clone(), is_script: false }, Instant::now());
+        let o = eng.decide(
+            &Request {
+                actor,
+                target: p.exe.clone(),
+                is_script: false,
+            },
+            Instant::now(),
+        );
         if matches!(o.verdict, Verdict::Deny | Verdict::Audit) {
-            if o.verdict == Verdict::Deny { blocked += 1 } else { audited += 1 }
+            if o.verdict == Verdict::Deny {
+                blocked += 1
+            } else {
+                audited += 1
+            }
             *per_rule.entry(o.reason.clone()).or_default() += 1;
             if verbose {
-                println!("{} {} {} [{}] → {}   ({})", e.ts.format("%F %T"), o.verdict.as_str().to_uppercase(), parent.comm, parent.pid, p.exe, o.reason);
+                println!(
+                    "{} {} {} [{}] → {}   ({})",
+                    e.ts.format("%F %T"),
+                    o.verdict.as_str().to_uppercase(),
+                    parent.comm,
+                    parent.pid,
+                    p.exe,
+                    o.reason
+                );
             }
         }
     }
-    println!("{n} executions replayed: {blocked} would be BLOCKED, {audited} audit-only (root actor)");
+    println!(
+        "{n} executions replayed: {blocked} would be BLOCKED, {audited} audit-only (root actor)"
+    );
     for (r, k) in per_rule {
         println!("  {k:>6}  {r}");
     }
@@ -184,8 +298,17 @@ fn run(cfg: GuardConfig) -> Result<()> {
     let rules = load_rules(&cfg.rules)?;
     let mut engine = Engine::new(&cfg, rules)?;
     let (fan, marked) = fan::Fan::open(&cfg)?;
-    let mut events = JsonlWriter::open(&cfg.output.events, cfg.output.max_mb * 1024 * 1024, cfg.output.keep, 0o640)?;
-    let mut alerts = AlertSink::open(&cfg.output.alerts, "vigil-guard", Duration::from_secs(cfg.output.alert_dedup_secs))?;
+    let mut events = JsonlWriter::open(
+        &cfg.output.events,
+        cfg.output.max_mb * 1024 * 1024,
+        cfg.output.keep,
+        0o640,
+    )?;
+    let mut alerts = AlertSink::open(
+        &cfg.output.alerts,
+        "vigil-guard",
+        Duration::from_secs(cfg.output.alert_dedup_secs),
+    )?;
     let mut start = vigil_core::Event::new("vigil-guard", vigil_core::EventKind::SensorStatus);
     start.message = Some(format!(
         "vigil-guard started in {:?} mode, {} rules, guarding {}",
@@ -209,7 +332,10 @@ fn run(cfg: GuardConfig) -> Result<()> {
                 if let Err(err) = events.write(e) {
                     tracing::error!("write event: {err}");
                 }
-                let alertable = e.rules.iter().any(|r| r.severity >= vigil_core::Severity::Low)
+                let alertable = e
+                    .rules
+                    .iter()
+                    .any(|r| r.severity >= vigil_core::Severity::Low)
                     && e.decision.as_ref().is_some_and(|d| d.verdict != "allow");
                 if alertable {
                     let _ = alerts.emit_event(e);

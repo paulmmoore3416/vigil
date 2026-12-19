@@ -59,7 +59,10 @@ fn ip(b: &[u8]) -> Option<IpAddr> {
 /// Decode one ctnetlink message payload (after nlmsghdr). Returns `None` for
 /// non-NEW messages or unparsable data.
 pub fn decode(ty: u16, flags: u16, payload: &[u8]) -> Option<Tuple> {
-    if ty >> 8 != NFNL_SUBSYS_CTNETLINK || ty & 0xff != IPCTNL_MSG_CT_NEW || flags & NLM_F_CREATE == 0 {
+    if ty >> 8 != NFNL_SUBSYS_CTNETLINK
+        || ty & 0xff != IPCTNL_MSG_CT_NEW
+        || flags & NLM_F_CREATE == 0
+    {
         return None;
     }
     let attrs = netlink::attrs(payload.get(4..)?); // skip nfgenmsg
@@ -80,8 +83,12 @@ pub fn decode(ty: u16, flags: u16, payload: &[u8]) -> Option<Tuple> {
                 for (t2, v2) in netlink::attrs(v) {
                     match t2 {
                         CTA_PROTO_NUM => proto = v2.first().copied(),
-                        CTA_PROTO_SRC_PORT if v2.len() >= 2 => sport = u16::from_be_bytes([v2[0], v2[1]]),
-                        CTA_PROTO_DST_PORT if v2.len() >= 2 => dport = u16::from_be_bytes([v2[0], v2[1]]),
+                        CTA_PROTO_SRC_PORT if v2.len() >= 2 => {
+                            sport = u16::from_be_bytes([v2[0], v2[1]])
+                        }
+                        CTA_PROTO_DST_PORT if v2.len() >= 2 => {
+                            dport = u16::from_be_bytes([v2[0], v2[1]])
+                        }
                         _ => {}
                     }
                 }
@@ -89,31 +96,50 @@ pub fn decode(ty: u16, flags: u16, payload: &[u8]) -> Option<Tuple> {
             _ => {}
         }
     }
-    Some(Tuple { proto: proto?, src: src?, sport, dst: dst?, dport })
+    Some(Tuple {
+        proto: proto?,
+        src: src?,
+        sport,
+        dst: dst?,
+        dport,
+    })
 }
 
 pub fn open() -> io::Result<NlSocket> {
-    NlSocket::open(libc::SOCK_RAW, libc::NETLINK_NETFILTER, NF_NETLINK_CONNTRACK_NEW)
+    NlSocket::open(
+        libc::SOCK_RAW,
+        libc::NETLINK_NETFILTER,
+        NF_NETLINK_CONNTRACK_NEW,
+    )
 }
 
 /// Forward decoded tuples (filtered by protocol) to the network sensor.
 pub fn run(ctx: Ctx, sock: NlSocket, out: SyncSender<Tuple>, protocols: Vec<String>) {
     let mut buf = vec![0u8; 256 * 1024];
-    ctx.status("network", Severity::Info, format!("conntrack sensor active ({})", protocols.join(",")));
+    ctx.status(
+        "network",
+        Severity::Info,
+        format!("conntrack sensor active ({})", protocols.join(",")),
+    );
     while !ctx.stopped() {
         let n = match sock.recv(&mut buf) {
             Ok(0) => continue,
             Ok(n) => n,
             Err(e) if e.raw_os_error() == Some(libc::ENOBUFS) => continue,
             Err(e) => {
-                ctx.status("network", Severity::Medium, format!("conntrack socket failed: {e}"));
+                ctx.status(
+                    "network",
+                    Severity::Medium,
+                    format!("conntrack socket failed: {e}"),
+                );
                 break;
             }
         };
         for (ty, flags, payload) in netlink::messages(&buf[..n]) {
             if let Some(t) = decode(ty, flags, payload) {
                 if protocols.iter().any(|p| p == t.proto_name()) && out.try_send(t).is_err() {
-                    ctx.dropped.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                    ctx.dropped
+                        .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
                 }
             }
         }
@@ -138,9 +164,22 @@ mod tests {
 
     #[test]
     fn decodes_new_tcp() {
-        let ipn = [attr(CTA_IP_V4_SRC, &[192, 168, 1, 20]), attr(CTA_IP_V4_DST, &[1, 1, 1, 1])].concat();
-        let pr = [attr(CTA_PROTO_NUM, &[6]), attr(CTA_PROTO_SRC_PORT, &50000u16.to_be_bytes()), attr(CTA_PROTO_DST_PORT, &443u16.to_be_bytes())].concat();
-        let orig = [attr(CTA_TUPLE_IP | 0x8000, &ipn), attr(CTA_TUPLE_PROTO | 0x8000, &pr)].concat();
+        let ipn = [
+            attr(CTA_IP_V4_SRC, &[192, 168, 1, 20]),
+            attr(CTA_IP_V4_DST, &[1, 1, 1, 1]),
+        ]
+        .concat();
+        let pr = [
+            attr(CTA_PROTO_NUM, &[6]),
+            attr(CTA_PROTO_SRC_PORT, &50000u16.to_be_bytes()),
+            attr(CTA_PROTO_DST_PORT, &443u16.to_be_bytes()),
+        ]
+        .concat();
+        let orig = [
+            attr(CTA_TUPLE_IP | 0x8000, &ipn),
+            attr(CTA_TUPLE_PROTO | 0x8000, &pr),
+        ]
+        .concat();
         let mut payload = vec![2, 0, 0, 0]; // nfgenmsg AF_INET
         payload.extend(attr(CTA_TUPLE_ORIG | 0x8000, &orig));
         let ty = (NFNL_SUBSYS_CTNETLINK << 8) | IPCTNL_MSG_CT_NEW;

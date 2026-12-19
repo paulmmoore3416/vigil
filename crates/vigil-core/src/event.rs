@@ -11,7 +11,9 @@ use serde::{Deserialize, Serialize};
 use std::fmt;
 
 /// Event severity. Ordered: `Info < Low < Medium < High < Critical`.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, Default)]
+#[derive(
+    Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, Default,
+)]
 #[serde(rename_all = "lowercase")]
 pub enum Severity {
     #[default]
@@ -286,13 +288,21 @@ impl Event {
             .process
             .as_ref()
             .map(|p| {
-                let name = if p.exe.is_empty() { p.comm.as_str() } else { p.exe.as_str() };
+                let name = if p.exe.is_empty() {
+                    p.comm.as_str()
+                } else {
+                    p.exe.as_str()
+                };
                 format!("{name}[{}]", p.pid)
             })
             .unwrap_or_else(|| "?".into());
         match self.kind {
             EventKind::ProcessExec => {
-                let cmd = self.process.as_ref().map(|p| p.cmdline.as_str()).unwrap_or("");
+                let cmd = self
+                    .process
+                    .as_ref()
+                    .map(|p| p.cmdline.as_str())
+                    .unwrap_or("");
                 let par = self
                     .parent
                     .as_ref()
@@ -334,7 +344,11 @@ impl Event {
                 self.message.clone().unwrap_or_default()
             ),
             EventKind::ExecDecision => {
-                let v = self.decision.as_ref().map(|d| d.verdict.as_str()).unwrap_or("?");
+                let v = self
+                    .decision
+                    .as_ref()
+                    .map(|d| d.verdict.as_str())
+                    .unwrap_or("?");
                 let par = self
                     .parent
                     .as_ref()
@@ -371,7 +385,11 @@ mod tests {
     #[test]
     fn roundtrip_json() {
         let mut e = Event::new("test", EventKind::ProcessExec);
-        e.process = Some(ProcessInfo { pid: 42, exe: "/usr/bin/bash".into(), ..Default::default() });
+        e.process = Some(ProcessInfo {
+            pid: 42,
+            exe: "/usr/bin/bash".into(),
+            ..Default::default()
+        });
         let s = serde_json::to_string(&e).unwrap();
         assert!(s.contains("\"kind\":\"process_exec\""));
         let back: Event = serde_json::from_str(&s).unwrap();
@@ -381,7 +399,12 @@ mod tests {
     #[test]
     fn add_rule_raises_severity_and_dedups() {
         let mut e = Event::new("t", EventKind::NetConnect);
-        let hit = RuleHit { id: "X".into(), title: "x".into(), severity: Severity::High, mitre: vec![] };
+        let hit = RuleHit {
+            id: "X".into(),
+            title: "x".into(),
+            severity: Severity::High,
+            mitre: vec![],
+        };
         e.add_rule(hit.clone());
         e.add_rule(hit);
         assert_eq!(e.severity, Severity::High);

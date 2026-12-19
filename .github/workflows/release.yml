@@ -1,0 +1,27 @@
+name: Release
+on:
+  push: { tags: ["v*"] }
+permissions: { contents: write }
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - run: cargo build --release --locked
+      - name: Package
+        run: |
+          V=${GITHUB_REF_NAME}
+          D=vigil-$V-x86_64-linux
+          mkdir -p $D/bin $D/assets
+          for b in vigil vigil-top vigil-mon vigil-guard vigil-sentinel vigil-laps; do
+            cp target/release/$b $D/bin/
+            VIGIL_GEN_ASSETS=$D/assets target/release/$b
+          done
+          cp -r config packaging docs README.md LICENSE-* CHANGELOG.md $D/
+          tar czf $D.tar.gz $D
+          sha256sum $D.tar.gz > $D.tar.gz.sha256
+      - uses: softprops/action-gh-release@v2
+        with:
+          files: vigil-*.tar.gz*
+          generate_release_notes: true

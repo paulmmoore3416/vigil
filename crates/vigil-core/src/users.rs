@@ -28,7 +28,9 @@ pub fn name(uid: u32) -> Option<String> {
     if let Some(v) = c.get(&uid) {
         return v.clone();
     }
-    let all = std::fs::read_to_string("/etc/passwd").map(|s| parse_passwd(&s)).unwrap_or_default();
+    let all = std::fs::read_to_string("/etc/passwd")
+        .map(|s| parse_passwd(&s))
+        .unwrap_or_default();
     let v = all.get(&uid).cloned();
     c.insert(uid, v.clone());
     v
@@ -36,7 +38,9 @@ pub fn name(uid: u32) -> Option<String> {
 
 /// Resolve a user name to uid.
 pub fn uid(name: &str) -> Option<u32> {
-    let all = std::fs::read_to_string("/etc/passwd").map(|s| parse_passwd(&s)).ok()?;
+    let all = std::fs::read_to_string("/etc/passwd")
+        .map(|s| parse_passwd(&s))
+        .ok()?;
     all.into_iter().find(|(_, n)| n == name).map(|(u, _)| u)
 }
 
@@ -44,7 +48,9 @@ pub fn uid(name: &str) -> Option<u32> {
 mod tests {
     #[test]
     fn parse() {
-        let m = super::parse_passwd("root:x:0:0::/root:/bin/bash\n# c\nbob:x:1000:1000::/home/bob:/bin/zsh\nbad\n");
+        let m = super::parse_passwd(
+            "root:x:0:0::/root:/bin/bash\n# c\nbob:x:1000:1000::/home/bob:/bin/zsh\nbad\n",
+        );
         assert_eq!(m[&0], "root");
         assert_eq!(m[&1000], "bob");
         assert_eq!(super::name(0).as_deref(), Some("root"));

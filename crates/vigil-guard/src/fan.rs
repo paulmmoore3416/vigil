@@ -32,16 +32,24 @@ impl Fan {
     pub fn open(cfg: &GuardConfig) -> Result<(Self, Vec<String>)> {
         // SAFETY: fanotify_init takes no pointers.
         let fd = unsafe {
-            libc::fanotify_init(libc::FAN_CLASS_CONTENT | libc::FAN_CLOEXEC, (libc::O_RDONLY | libc::O_LARGEFILE | libc::O_CLOEXEC) as u32)
+            libc::fanotify_init(
+                libc::FAN_CLASS_CONTENT | libc::FAN_CLOEXEC,
+                (libc::O_RDONLY | libc::O_LARGEFILE | libc::O_CLOEXEC) as u32,
+            )
         };
         if fd < 0 {
-            bail!("fanotify_init: {} (vigil-guard needs root / CAP_SYS_ADMIN)", std::io::Error::last_os_error());
+            bail!(
+                "fanotify_init: {} (vigil-guard needs root / CAP_SYS_ADMIN)",
+                std::io::Error::last_os_error()
+            );
         }
         let fan = Fan { fd };
         let mut marked = Vec::new();
         let mut seen = HashSet::new();
         for fs in &cfg.filesystems {
-            let Ok(c) = CString::new(fs.as_os_str().as_bytes()) else { continue };
+            let Ok(c) = CString::new(fs.as_os_str().as_bytes()) else {
+                continue;
+            };
             // statfs fsid identifies the superblock (btrfs subvolumes share it).
             // SAFETY: zeroed statfs is valid; c is NUL-terminated.
             let mut st: libc::statfs = unsafe { std::mem::zeroed() };
@@ -55,12 +63,22 @@ impl Fan {
             }
             // SAFETY: valid group fd and path.
             let rc = unsafe {
-                libc::fanotify_mark(fan.fd, libc::FAN_MARK_ADD | libc::FAN_MARK_FILESYSTEM, libc::FAN_OPEN_EXEC_PERM, libc::AT_FDCWD, c.as_ptr())
+                libc::fanotify_mark(
+                    fan.fd,
+                    libc::FAN_MARK_ADD | libc::FAN_MARK_FILESYSTEM,
+                    libc::FAN_OPEN_EXEC_PERM,
+                    libc::AT_FDCWD,
+                    c.as_ptr(),
+                )
             };
             if rc == 0 {
                 marked.push(fs.display().to_string());
             } else {
-                tracing::warn!("cannot guard {}: {}", fs.display(), std::io::Error::last_os_error());
+                tracing::warn!(
+                    "cannot guard {}: {}",
+                    fs.display(),
+                    std::io::Error::last_os_error()
+                );
             }
         }
         if marked.is_empty() {
@@ -70,11 +88,27 @@ impl Fan {
     }
 
     fn respond(&self, fd: i32, allow: bool) {
-        let r = libc::fanotify_response { fd, response: if allow { libc::FAN_ALLOW } else { libc::FAN_DENY } };
+        let r = libc::fanotify_response {
+            fd,
+            response: if allow {
+                libc::FAN_ALLOW
+            } else {
+                libc::FAN_DENY
+            },
+        };
         // SAFETY: r is a valid fanotify_response.
-        let n = unsafe { libc::write(self.fd, &r as *const _ as *const _, std::mem::size_of::<libc::fanotify_response>()) };
+        let n = unsafe {
+            libc::write(
+                self.fd,
+                &r as *const _ as *const _,
+                std::mem::size_of::<libc::fanotify_response>(),
+            )
+        };
         if n < 0 {
-            tracing::error!("fanotify response failed: {}", std::io::Error::last_os_error());
+            tracing::error!(
+                "fanotify response failed: {}",
+                std::io::Error::last_os_error()
+            );
         }
     }
 }
@@ -104,7 +138,13 @@ fn is_script(fd: i32) -> bool {
 }
 
 /// Run until `stop()` returns true. `on_outcome` receives every logged event.
-pub fn run(fan: &Fan, engine: &mut Engine, cfg: &GuardConfig, mut on_event: impl FnMut(&vigil_core::Event), stop: impl Fn() -> bool) {
+pub fn run(
+    fan: &Fan,
+    engine: &mut Engine,
+    cfg: &GuardConfig,
+    mut on_event: impl FnMut(&vigil_core::Event),
+    stop: impl Fn() -> bool,
+) {
     let proc = Proc::default();
     let me = std::process::id() as i32;
     let meta = std::mem::size_of::<libc::fanotify_event_metadata>();
@@ -112,7 +152,11 @@ pub fn run(fan: &Fan, engine: &mut Engine, cfg: &GuardConfig, mut on_event: impl
     let mut disabled = false;
     let mut disabled_checked = Instant::now() - Duration::from_secs(5);
     while !stop() {
-        let mut p = libc::pollfd { fd: fan.fd, events: libc::POLLIN, revents: 0 };
+        let mut p = libc::pollfd {
+            fd: fan.fd,
+            events: libc::POLLIN,
+            revents: 0,
+        };
         // SAFETY: p is a valid pollfd.
         if unsafe { libc::poll(&mut p, 1, 500) } <= 0 {
             continue;
@@ -129,7 +173,8 @@ pub fn run(fan: &Fan, engine: &mut Engine, cfg: &GuardConfig, mut on_event: impl
         let mut off = 0usize;
         while off + meta <= n as usize {
             // SAFETY: kernel writes whole metadata records; read unaligned.
-            let m: libc::fanotify_event_metadata = unsafe { std::ptr::read_unaligned(buf.as_ptr().add(off) as *const _) };
+            let m: libc::fanotify_event_metadata =
+                unsafe { std::ptr::read_unaligned(buf.as_ptr().add(off) as *const _) };
             if (m.event_len as usize) < meta {
                 break;
             }
@@ -149,7 +194,11 @@ pub fn run(fan: &Fan, engine: &mut Engine, cfg: &GuardConfig, mut on_event: impl
                     .map(|p| p.to_string_lossy().into_owned())
                     .unwrap_or_default();
                 if !target.is_empty() {
-                    let req = Request { actor: actor(&proc, m.pid), target, is_script: is_script(m.fd) };
+                    let req = Request {
+                        actor: actor(&proc, m.pid),
+                        target,
+                        is_script: is_script(m.fd),
+                    };
                     // catch_unwind is moot with panic=abort; the kernel then fails open.
                     let o = engine.decide(&req, Instant::now());
                     allow = o.verdict != Verdict::Deny;

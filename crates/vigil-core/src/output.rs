@@ -35,7 +35,14 @@ impl JsonlWriter {
         }
         let file = Self::open_file(&path, mode)?;
         let size = file.metadata().map(|m| m.len()).unwrap_or(0);
-        Ok(JsonlWriter { path, file, size, max_bytes, keep, mode })
+        Ok(JsonlWriter {
+            path,
+            file,
+            size,
+            max_bytes,
+            keep,
+            mode,
+        })
     }
 
     fn open_file(path: &Path, mode: u32) -> Result<File> {
@@ -99,7 +106,9 @@ pub struct NetGuardAlert {
 impl NetGuardAlert {
     pub fn new(sev: Severity, source: &str, title: &str, detail: &str) -> Self {
         NetGuardAlert {
-            ts: chrono::Local::now().format("%Y-%m-%dT%H:%M:%S%z").to_string(),
+            ts: chrono::Local::now()
+                .format("%Y-%m-%dT%H:%M:%S%z")
+                .to_string(),
             sev: sev.netguard().to_string(),
             source: source.to_string(),
             title: title.to_string(),
@@ -145,7 +154,8 @@ impl AlertSink {
             }
         }
         self.recent.insert(key, now);
-        self.out.write(&NetGuardAlert::new(sev, &self.source, title, detail))?;
+        self.out
+            .write(&NetGuardAlert::new(sev, &self.source, title, detail))?;
         Ok(true)
     }
 
@@ -157,12 +167,20 @@ impl AlertSink {
             .map(|r| format!("{} {}", r.id, r.title))
             .collect::<Vec<_>>()
             .join("; ");
-        let mitre: Vec<&str> = e.rules.iter().flat_map(|r| r.mitre.iter().map(String::as_str)).collect();
+        let mitre: Vec<&str> = e
+            .rules
+            .iter()
+            .flat_map(|r| r.mitre.iter().map(String::as_str))
+            .collect();
         let mut detail = e.summary();
         if !mitre.is_empty() {
             detail.push_str(&format!(" [MITRE {}]", mitre.join(",")));
         }
-        self.emit(e.severity, if title.is_empty() { "event" } else { &title }, &detail)
+        self.emit(
+            e.severity,
+            if title.is_empty() { "event" } else { &title },
+            &detail,
+        )
     }
 }
 
@@ -179,7 +197,13 @@ pub struct Tail {
 impl Tail {
     /// Start at the end of the file (only new lines) if `from_end`, else from the beginning.
     pub fn new(path: impl Into<PathBuf>, from_end: bool) -> Self {
-        let mut t = Tail { path: path.into(), reader: None, ino: 0, pos: 0, partial: String::new() };
+        let mut t = Tail {
+            path: path.into(),
+            reader: None,
+            ino: 0,
+            pos: 0,
+            partial: String::new(),
+        };
         t.reopen(from_end);
         t
     }
@@ -214,7 +238,11 @@ impl Tail {
         if let Ok(mut f) = File::open(&self.path) {
             let md = f.metadata().ok();
             self.ino = md.as_ref().map(|m| m.ino()).unwrap_or(0);
-            self.pos = if from_end { f.seek(SeekFrom::End(0)).unwrap_or(0) } else { 0 };
+            self.pos = if from_end {
+                f.seek(SeekFrom::End(0)).unwrap_or(0)
+            } else {
+                0
+            };
             self.reader = Some(BufReader::with_capacity(256 * 1024, f));
             self.partial.clear();
         }
@@ -245,7 +273,9 @@ impl Tail {
 
     fn read_some(&mut self, max: usize) -> Vec<String> {
         let mut out = Vec::new();
-        let Some(r) = self.reader.as_mut() else { return out };
+        let Some(r) = self.reader.as_mut() else {
+            return out;
+        };
         let mut buf = String::new();
         while out.len() < max {
             buf.clear();
@@ -331,7 +361,12 @@ mod tests {
         assert_eq!(t.lines(10), vec!["five"]);
         let (ino, pos) = t.cursor();
         let mut t2 = Tail::at(&p, ino, pos);
-        OpenOptions::new().append(true).open(&p).unwrap().write_all(b"six\n").unwrap();
+        OpenOptions::new()
+            .append(true)
+            .open(&p)
+            .unwrap()
+            .write_all(b"six\n")
+            .unwrap();
         assert_eq!(t2.lines(10), vec!["six"]);
     }
 }

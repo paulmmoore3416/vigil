@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Vigil Sentinel
+GenericName=Security Console
+Comment=Incidents, threat hunting and health of the Vigil security suite
+Exec=xdg-open http://127.0.0.1:47190
+Icon=security-high
+Terminal=false
+Categories=System;Security;
+Keywords=siem;security;incidents;alerts;hunt;

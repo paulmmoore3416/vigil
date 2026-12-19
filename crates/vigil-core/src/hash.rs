@@ -36,7 +36,12 @@ impl Default for HashCache {
 
 impl HashCache {
     pub fn new(cap: usize) -> Self {
-        HashCache { map: HashMap::new(), cap, hits: 0, misses: 0 }
+        HashCache {
+            map: HashMap::new(),
+            cap,
+            hits: 0,
+            misses: 0,
+        }
     }
 
     /// Hex SHA-256 of `path`, or `None` if unreadable / too large / not a regular file.
@@ -45,7 +50,13 @@ impl HashCache {
         if !md.is_file() || md.len() > MAX_HASH_BYTES {
             return None;
         }
-        let key = Key { dev: md.dev(), ino: md.ino(), size: md.len(), mtime: md.mtime(), mtime_ns: md.mtime_nsec() };
+        let key = Key {
+            dev: md.dev(),
+            ino: md.ino(),
+            size: md.len(),
+            mtime: md.mtime(),
+            mtime_ns: md.mtime_nsec(),
+        };
         if let Some(h) = self.map.get(&key) {
             self.hits += 1;
             return Some(h.clone());
@@ -91,7 +102,10 @@ mod tests {
         std::fs::write(&p, b"abc").unwrap();
         let mut c = HashCache::new(8);
         let h = c.sha256(&p).unwrap();
-        assert_eq!(h, "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad");
+        assert_eq!(
+            h,
+            "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
+        );
         c.sha256(&p).unwrap();
         assert_eq!((c.hits, c.misses), (1, 1));
         assert_eq!(sha256_bytes(b"abc"), h);

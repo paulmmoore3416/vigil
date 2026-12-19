@@ -1,0 +1,32 @@
+# /etc/vigil/guard.toml — vigil-guard configuration (defaults shown; every key is optional).
+# Reference: docs/reference/configuration.md
+
+mode = "audit"
+filesystems = [
+    "/",
+    "/home",
+    "/tmp",
+    "/dev/shm",
+    "/var/tmp",
+]
+rules = ["/etc/vigil/guard.d"]
+never_deny_root = true
+always_allow = [
+    "/usr/lib/systemd/**",
+    "/usr/bin/systemd*",
+    "/usr/bin/sudo",
+    "/usr/bin/su",
+    "/usr/bin/pacman",
+    "/usr/bin/vigil-*",
+    "/usr/local/bin/vigil-*",
+]
+log_all = false
+disable_file = "/run/vigil/guard.disable"
+script_window_ms = 250
+
+[output]
+events = "/var/log/vigil/guard.jsonl"
+alerts = "/var/log/vigil/alerts.jsonl"
+max_mb = 50
+keep = 5
+alert_dedup_secs = 300

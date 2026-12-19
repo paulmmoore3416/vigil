@@ -1,0 +1,11 @@
+[Unit]
+Description=Daily check for due password rotations (Vigil LAPS)
+
+[Timer]
+OnCalendar=*-*-* 03:30:00
+OnBootSec=15min
+RandomizedDelaySec=30min
+Persistent=true
+
+[Install]
+WantedBy=timers.target

@@ -149,6 +149,8 @@ struct Partial {
 #[derive(Default)]
 pub struct Engine {
     rules: Vec<Compiled>,
+    /// (rule index, group key) → (ts, distinct value, record id) inside the window.
+    #[allow(clippy::type_complexity)]
     windows: HashMap<(usize, String), VecDeque<(i64, String, i64)>>,
     partials: HashMap<(usize, String), Vec<Partial>>,
 }
@@ -165,6 +167,7 @@ fn key(r: &Record, fields: &[String]) -> Option<String> {
 }
 
 impl Engine {
+    #[cfg(test)]
     pub fn from_toml(src: &str) -> Result<Self> {
         let mut e = Engine::default();
         e.add_toml(src)?;
@@ -177,7 +180,8 @@ impl Engine {
             if self.rules.iter().any(|c| c.def.id == def.id) {
                 bail!("duplicate correlation id {}", def.id);
             }
-            let matcher = Matcher::compile(&def.matches, &def.any_of, &def.exclude).with_context(|| def.id.clone())?;
+            let matcher = Matcher::compile(&def.matches, &def.any_of, &def.exclude)
+                .with_context(|| def.id.clone())?;
             let steps = def
                 .step
                 .iter()
@@ -185,11 +189,19 @@ impl Engine {
                 .collect::<Result<Vec<_>>>()
                 .with_context(|| def.id.clone())?;
             match def.kind {
-                Kind::Threshold if def.count < 2 => bail!("{}: threshold rules need count >= 2", def.id),
-                Kind::Sequence if steps.len() < 2 => bail!("{}: sequence rules need at least 2 steps", def.id),
+                Kind::Threshold if def.count < 2 => {
+                    bail!("{}: threshold rules need count >= 2", def.id)
+                }
+                Kind::Sequence if steps.len() < 2 => {
+                    bail!("{}: sequence rules need at least 2 steps", def.id)
+                }
                 _ => {}
             }
-            self.rules.push(Compiled { def, matcher, steps });
+            self.rules.push(Compiled {
+                def,
+                matcher,
+                steps,
+            });
         }
         Ok(())
     }
@@ -197,7 +209,11 @@ impl Engine {
     /// Load a file or every `*.toml` in a directory.
     pub fn load_into(&mut self, path: &Path) -> Result<()> {
         let files: Vec<_> = if path.is_dir() {
-            let mut v: Vec<_> = std::fs::read_dir(path)?.flatten().map(|e| e.path()).filter(|p| p.extension().is_some_and(|x| x == "toml")).collect();
+            let mut v: Vec<_> = std::fs::read_dir(path)?
+                .flatten()
+                .map(|e| e.path())
+                .filter(|p| p.extension().is_some_and(|x| x == "toml"))
+                .collect();
             v.sort();
             v
         } else {
@@ -205,7 +221,8 @@ impl Engine {
         };
         for f in files {
             let src = std::fs::read_to_string(&f)?;
-            self.add_toml(&src).with_context(|| f.display().to_string())?;
+            self.add_toml(&src)
+                .with_context(|| f.display().to_string())?;
         }
         Ok(())
     }
@@ -254,27 +271,56 @@ impl Engine {
                 Kind::Single => {
                     if c.matcher.is_match(&v) {
                         let entity = key(r, &d.group_by).unwrap_or_default();
-                        hits.push(base(if entity.is_empty() { r.source.clone() } else { entity }, r.summary.clone(), vec![r.id]));
+                        hits.push(base(
+                            if entity.is_empty() {
+                                r.source.clone()
+                            } else {
+                                entity
+                            },
+                            r.summary.clone(),
+                            vec![r.id],
+                        ));
                     }
                 }
                 Kind::Threshold => {
                     if !c.matcher.is_match(&v) {
                         continue;
                     }
-                    let Some(k) = key(r, &d.group_by) else { continue };
-                    let dv = d.distinct.as_ref().map(|f| r.field(f).unwrap_or_default()).unwrap_or_default();
+                    let Some(k) = key(r, &d.group_by) else {
+                        continue;
+                    };
+                    let dv = d
+                        .distinct
+                        .as_ref()
+                        .map(|f| r.field(f).unwrap_or_default())
+                        .unwrap_or_default();
                     let q = self.windows.entry((i, k.clone())).or_default();
                     q.push_back((r.ts, dv, r.id));
                     while q.front().is_some_and(|(t, _, _)| *t < r.ts - win) {
                         q.pop_front();
                     }
-                    let n = if d.distinct.is_some() { q.iter().map(|x| &x.1).collect::<HashSet<_>>().len() } else { q.len() };
+                    let n = if d.distinct.is_some() {
+                        q.iter().map(|x| &x.1).collect::<HashSet<_>>().len()
+                    } else {
+                        q.len()
+                    };
                     if n >= d.count {
                         let ev: Vec<i64> = q.iter().map(|x| x.2).collect();
-                        let what = d.distinct.as_ref().map(|f| format!(" distinct {f}")).unwrap_or_default();
+                        let what = d
+                            .distinct
+                            .as_ref()
+                            .map(|f| format!(" distinct {f}"))
+                            .unwrap_or_default();
                         hits.push(base(
-                            if k.is_empty() { "host".into() } else { k.clone() },
-                            format!("{n}{what} within {}s ({k}) — latest: {}", d.window_secs, r.summary),
+                            if k.is_empty() {
+                                "host".into()
+                            } else {
+                                k.clone()
+                            },
+                            format!(
+                                "{n}{what} within {}s ({k}) — latest: {}",
+                                d.window_secs, r.summary
+                            ),
                             ev,
                         ));
                         q.clear();
@@ -287,7 +333,10 @@ impl Engine {
                     let mut completed = None;
                     // Advance existing partials (latest step first so one record advances once).
                     for p in parts.iter_mut() {
-                        if p.next < c.steps.len() && c.steps[p.next].is_match(&v) && !p.evidence.contains(&r.id) {
+                        if p.next < c.steps.len()
+                            && c.steps[p.next].is_match(&v)
+                            && !p.evidence.contains(&r.id)
+                        {
                             p.next += 1;
                             p.evidence.push(r.id);
                             p.summaries.push(r.summary.clone());
@@ -299,12 +348,27 @@ impl Engine {
                     }
                     if let Some((ev, s)) = completed {
                         parts.retain(|p| p.next < c.steps.len());
-                        hits.push(base(if k.is_empty() { "host".into() } else { k.clone() }, s, ev));
-                    } else if c.steps[0].is_match(&v) && !parts.iter().any(|p| p.evidence.first() == Some(&r.id)) {
+                        hits.push(base(
+                            if k.is_empty() {
+                                "host".into()
+                            } else {
+                                k.clone()
+                            },
+                            s,
+                            ev,
+                        ));
+                    } else if c.steps[0].is_match(&v)
+                        && !parts.iter().any(|p| p.evidence.first() == Some(&r.id))
+                    {
                         if parts.len() >= 8 {
                             parts.remove(0);
                         }
-                        parts.push(Partial { next: 1, start: r.ts, evidence: vec![r.id], summaries: vec![r.summary.clone()] });
+                        parts.push(Partial {
+                            next: 1,
+                            start: r.ts,
+                            evidence: vec![r.id],
+                            summaries: vec![r.summary.clone()],
+                        });
                     }
                 }
             }
@@ -360,7 +424,14 @@ window_secs = 60
 "#;
 
     fn r(id: i64, ts: i64, kind: &str) -> Record {
-        Record { id, ts, kind: kind.into(), source: "vigil-mon".into(), summary: format!("{kind} {id}"), ..Default::default() }
+        Record {
+            id,
+            ts,
+            kind: kind.into(),
+            source: "vigil-mon".into(),
+            summary: format!("{kind} {id}"),
+            ..Default::default()
+        }
     }
 
     #[test]
@@ -384,7 +455,10 @@ window_secs = 60
             x
         };
         assert!(e.feed(&mk(1, 0, 22)).is_empty());
-        assert!(e.feed(&mk(2, 1000, 22)).is_empty(), "same port does not count twice");
+        assert!(
+            e.feed(&mk(2, 1000, 22)).is_empty(),
+            "same port does not count twice"
+        );
         assert!(e.feed(&mk(3, 2000, 80)).is_empty());
         let h = e.feed(&mk(4, 3000, 443));
         assert_eq!(h.len(), 1);
@@ -426,7 +500,10 @@ window_secs = 60
 
     #[test]
     fn validation() {
-        assert!(Engine::from_toml("[[correlation]]\nid='x'\ntitle='t'\ntype='threshold'\ncount=1").is_err());
+        assert!(
+            Engine::from_toml("[[correlation]]\nid='x'\ntitle='t'\ntype='threshold'\ncount=1")
+                .is_err()
+        );
         assert!(Engine::from_toml("[[correlation]]\nid='x'\ntitle='t'\ntype='sequence'").is_err());
         assert!(Engine::from_toml("[[correlation]]\nid='x'\ntitle='t'\ntype='bogus'").is_err());
     }

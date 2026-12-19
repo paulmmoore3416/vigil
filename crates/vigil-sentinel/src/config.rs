@@ -71,9 +71,27 @@ impl Default for SentinelConfig {
             alert_min_severity: Severity::Medium,
             alerts: paths::alerts_path(),
             sources: vec![
-                Source { name: "vigil-mon".into(), format: Format::Vigil, path: paths::events_path(), from_start: true, enabled: true },
-                Source { name: "vigil-guard".into(), format: Format::Vigil, path: paths::log_dir().join("guard.jsonl"), from_start: true, enabled: true },
-                Source { name: "netguard".into(), format: Format::Netguard, path: "/var/log/netguard/alerts.log".into(), from_start: true, enabled: true },
+                Source {
+                    name: "vigil-mon".into(),
+                    format: Format::Vigil,
+                    path: paths::events_path(),
+                    from_start: true,
+                    enabled: true,
+                },
+                Source {
+                    name: "vigil-guard".into(),
+                    format: Format::Vigil,
+                    path: paths::log_dir().join("guard.jsonl"),
+                    from_start: true,
+                    enabled: true,
+                },
+                Source {
+                    name: "netguard".into(),
+                    format: Format::Netguard,
+                    path: "/var/log/netguard/alerts.log".into(),
+                    from_start: true,
+                    enabled: true,
+                },
                 Source {
                     name: "suricata-eve".into(),
                     format: Format::Eve,

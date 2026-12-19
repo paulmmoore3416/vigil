@@ -39,7 +39,14 @@ pub struct FileSink {
 }
 
 impl FileSink {
-    pub fn open(events: PathBuf, alerts: PathBuf, max_mb: u64, keep: usize, dedup: Duration, stdout: bool) -> Result<Self> {
+    pub fn open(
+        events: PathBuf,
+        alerts: PathBuf,
+        max_mb: u64,
+        keep: usize,
+        dedup: Duration,
+        stdout: bool,
+    ) -> Result<Self> {
         Ok(FileSink {
             events: JsonlWriter::open(events, max_mb * 1024 * 1024, keep, 0o640)?,
             alerts: AlertSink::open(alerts, "vigil-mon", dedup)?,
@@ -54,9 +61,23 @@ impl Sink for FileSink {
             let tag = if e.rules.is_empty() {
                 String::new()
             } else {
-                format!(" [{}]", e.rules.iter().map(|r| r.id.as_str()).collect::<Vec<_>>().join(","))
+                format!(
+                    " [{}]",
+                    e.rules
+                        .iter()
+                        .map(|r| r.id.as_str())
+                        .collect::<Vec<_>>()
+                        .join(",")
+                )
             };
-            println!("{} {:<8} {:<16} {}{}", e.ts.format("%H:%M:%S"), e.severity, e.kind.as_str(), e.summary(), tag);
+            println!(
+                "{} {:<8} {:<16} {}{}",
+                e.ts.format("%H:%M:%S"),
+                e.severity,
+                e.kind.as_str(),
+                e.summary(),
+                tag
+            );
         }
         self.events.write(e)
     }
@@ -133,7 +154,11 @@ impl<S: Sink> Pipeline<S> {
         let via_proc = PathBuf::from(format!("{}/{}/exe", self.proc.root().display(), info.pid));
         info.sha256 = self.hasher.sha256(&via_proc).or_else(|| {
             let p = info.exe.trim_end_matches(" (deleted)");
-            if p.starts_with('/') { self.hasher.sha256(std::path::Path::new(p)) } else { None }
+            if p.starts_with('/') {
+                self.hasher.sha256(std::path::Path::new(p))
+            } else {
+                None
+            }
         });
     }
 
@@ -141,7 +166,10 @@ impl<S: Sink> Pipeline<S> {
     pub fn build(&mut self, raw: Raw) -> Option<Event> {
         match raw {
             Raw::Exec { pid, info } => {
-                let mut info = info.unwrap_or(ProcessInfo { pid, ..Default::default() });
+                let mut info = info.unwrap_or(ProcessInfo {
+                    pid,
+                    ..Default::default()
+                });
                 if info.ppid == 0 {
                     info.ppid = self.forks.get(&pid).copied().unwrap_or(0);
                 }
@@ -162,7 +190,10 @@ impl<S: Sink> Pipeline<S> {
                     return None;
                 }
                 let mut e = Event::new("vigil-mon", EventKind::ProcessExit);
-                e.process = Some(info.unwrap_or(ProcessInfo { pid, ..Default::default() }));
+                e.process = Some(info.unwrap_or(ProcessInfo {
+                    pid,
+                    ..Default::default()
+                }));
                 e.message = Some(format!("exit code {code}"));
                 Some(e)
             }
@@ -180,7 +211,10 @@ impl<S: Sink> Pipeline<S> {
                 None
             }
             Raw::Cred { pid, ruid, euid } => {
-                let mut info = self.lookup(pid).unwrap_or(ProcessInfo { pid, ..Default::default() });
+                let mut info = self.lookup(pid).unwrap_or(ProcessInfo {
+                    pid,
+                    ..Default::default()
+                });
                 let old = info.uid;
                 if old == ruid && euid == ruid {
                     return None;
@@ -196,7 +230,10 @@ impl<S: Sink> Pipeline<S> {
             }
             Raw::Ready(mut e) => {
                 if let Some(pid) = e.process.as_ref().map(|p| p.pid) {
-                    if e.process.as_ref().is_some_and(|p| p.comm.is_empty() && p.exe.is_empty()) {
+                    if e.process
+                        .as_ref()
+                        .is_some_and(|p| p.comm.is_empty() && p.exe.is_empty())
+                    {
                         if let Some(full) = self.lookup(pid) {
                             e.process = Some(full);
                         }
@@ -219,7 +256,9 @@ impl<S: Sink> Pipeline<S> {
 
     /// Build → rules → sinks.
     pub fn handle(&mut self, raw: Raw) -> Result<()> {
-        let Some(mut e) = self.build(raw) else { return Ok(()) };
+        let Some(mut e) = self.build(raw) else {
+            return Ok(());
+        };
         let (dropped, alert) = {
             let v = self.rules.apply(&mut e);
             (v.dropped(), v.alert())
@@ -228,7 +267,11 @@ impl<S: Sink> Pipeline<S> {
             self.stats.dropped_by_rules += 1;
             return Ok(());
         }
-        *self.stats.events.entry(e.kind.as_str().to_string()).or_default() += 1;
+        *self
+            .stats
+            .events
+            .entry(e.kind.as_str().to_string())
+            .or_default() += 1;
         self.sink.event(&e)?;
         if alert && e.severity >= self.min_alert {
             if self.sink.alert(&e)? {
@@ -289,45 +332,105 @@ kinds = ["process_exit"]
         let mut p = Pipeline::new(Proc::default(), rules, Mem::default(), true, Severity::Low);
         let me = std::process::id() as i32;
         // fork from us, then exec of a /tmp binary that has already exited
-        p.handle(Raw::Fork { parent: me, child: 999_999 }).unwrap();
-        let info = ProcessInfo { pid: 999_999, exe: "/tmp/evil".into(), comm: "evil".into(), ..Default::default() };
-        p.handle(Raw::Exec { pid: 999_999, info: Some(info) }).unwrap();
+        p.handle(Raw::Fork {
+            parent: me,
+            child: 999_999,
+        })
+        .unwrap();
+        let info = ProcessInfo {
+            pid: 999_999,
+            exe: "/tmp/evil".into(),
+            comm: "evil".into(),
+            ..Default::default()
+        };
+        p.handle(Raw::Exec {
+            pid: 999_999,
+            info: Some(info),
+        })
+        .unwrap();
         let e = &p.sink.events[0];
         assert_eq!(e.kind, EventKind::ProcessExec);
         assert_eq!(e.parent.as_ref().unwrap().pid, me, "ppid learned from fork");
         assert_eq!(e.rules[0].id, "R1");
         assert_eq!(p.sink.alerts.len(), 1);
-        p.handle(Raw::Exit { pid: 999_999, code: 0 }).unwrap();
+        p.handle(Raw::Exit {
+            pid: 999_999,
+            code: 0,
+        })
+        .unwrap();
         assert_eq!(p.stats.dropped_by_rules, 1);
         // A fork that never execs produces no exit event.
-        p.handle(Raw::Fork { parent: me, child: 888_888 }).unwrap();
-        p.handle(Raw::Exit { pid: 888_888, code: 0 }).unwrap();
+        p.handle(Raw::Fork {
+            parent: me,
+            child: 888_888,
+        })
+        .unwrap();
+        p.handle(Raw::Exit {
+            pid: 888_888,
+            code: 0,
+        })
+        .unwrap();
         assert_eq!(p.stats.dropped_by_rules, 1);
         assert_eq!(p.sink.events.len(), 1);
     }
 
     #[test]
     fn enriches_ready_events_and_hashes_self() {
-        let mut p = Pipeline::new(Proc::default(), RuleSet::default(), Mem::default(), true, Severity::Low);
+        let mut p = Pipeline::new(
+            Proc::default(),
+            RuleSet::default(),
+            Mem::default(),
+            true,
+            Severity::Low,
+        );
         let me = std::process::id() as i32;
         let mut e = Event::new("vigil-mon", EventKind::NetConnect);
-        e.process = Some(ProcessInfo { pid: me, ..Default::default() });
+        e.process = Some(ProcessInfo {
+            pid: me,
+            ..Default::default()
+        });
         p.handle(Raw::Ready(e)).unwrap();
         let got = &p.sink.events[0];
         assert!(!got.process.as_ref().unwrap().exe.is_empty());
         assert!(got.parent.is_some());
-        p.handle(Raw::Exec { pid: me, info: p.proc.process_info(me) }).unwrap();
-        assert!(p.sink.events[1].process.as_ref().unwrap().sha256.as_ref().is_some_and(|h| h.len() == 64));
+        p.handle(Raw::Exec {
+            pid: me,
+            info: p.proc.process_info(me),
+        })
+        .unwrap();
+        assert!(p.sink.events[1]
+            .process
+            .as_ref()
+            .unwrap()
+            .sha256
+            .as_ref()
+            .is_some_and(|h| h.len() == 64));
     }
 
     #[test]
     fn cred_change_only_when_changed() {
-        let mut p = Pipeline::new(Proc::default(), RuleSet::default(), Mem::default(), false, Severity::Low);
+        let mut p = Pipeline::new(
+            Proc::default(),
+            RuleSet::default(),
+            Mem::default(),
+            false,
+            Severity::Low,
+        );
         let me = std::process::id() as i32;
         let uid = p.proc.process_info(me).unwrap().uid;
-        p.handle(Raw::Cred { pid: me, ruid: uid, euid: uid }).unwrap();
+        p.handle(Raw::Cred {
+            pid: me,
+            ruid: uid,
+            euid: uid,
+        })
+        .unwrap();
         assert!(p.sink.events.is_empty());
-        p.handle(Raw::Cred { pid: me, ruid: uid, euid: 0 }).unwrap();
+        p.handle(Raw::Cred {
+            pid: me,
+            ruid: uid,
+            euid: 0,
+        })
+        .unwrap();
         assert_eq!(p.sink.events[0].kind, EventKind::ProcessCredChange);
     }
 }

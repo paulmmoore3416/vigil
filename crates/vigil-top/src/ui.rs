@@ -15,7 +15,11 @@ pub fn draw(f: &mut Frame, app: &mut App) {
     let area = f.area();
     let chunks = Layout::default()
         .direction(Direction::Vertical)
-        .constraints([Constraint::Length(3), Constraint::Min(5), Constraint::Length(1)])
+        .constraints([
+            Constraint::Length(3),
+            Constraint::Min(5),
+            Constraint::Length(1),
+        ])
         .split(area);
     header(f, app, chunks[0]);
     match app.view {
@@ -33,46 +37,89 @@ fn header(f: &mut Frame, app: &App, area: Rect) {
     let s = &app.snap;
     let cols = Layout::default()
         .direction(Direction::Horizontal)
-        .constraints([Constraint::Percentage(25), Constraint::Percentage(25), Constraint::Percentage(25), Constraint::Percentage(25)])
+        .constraints([
+            Constraint::Percentage(25),
+            Constraint::Percentage(25),
+            Constraint::Percentage(25),
+            Constraint::Percentage(25),
+        ])
         .split(area);
     let cpu = Gauge::default()
-        .block(Block::default().borders(Borders::ALL).title(format!(" CPU ×{} ", s.ncpu)))
+        .block(
+            Block::default()
+                .borders(Borders::ALL)
+                .title(format!(" CPU ×{} ", s.ncpu)),
+        )
         .gauge_style(Style::default().fg(ACCENT))
         .ratio((s.cpu_pct / 100.0).clamp(0.0, 1.0))
         .label(format!("{:.1}%", s.cpu_pct));
     f.render_widget(cpu, cols[0]);
-    let mr = if s.mem_total_kb > 0 { s.mem_used_kb as f64 / s.mem_total_kb as f64 } else { 0.0 };
+    let mr = if s.mem_total_kb > 0 {
+        s.mem_used_kb as f64 / s.mem_total_kb as f64
+    } else {
+        0.0
+    };
     let mem = Gauge::default()
         .block(Block::default().borders(Borders::ALL).title(" Memory "))
         .gauge_style(Style::default().fg(Color::Green))
         .ratio(mr.clamp(0.0, 1.0))
-        .label(format!("{} / {}", human_kb(s.mem_used_kb), human_kb(s.mem_total_kb)));
+        .label(format!(
+            "{} / {}",
+            human_kb(s.mem_used_kb),
+            human_kb(s.mem_total_kb)
+        ));
     f.render_widget(mem, cols[1]);
-    let sr = if s.swap_total_kb > 0 { s.swap_used_kb as f64 / s.swap_total_kb as f64 } else { 0.0 };
+    let sr = if s.swap_total_kb > 0 {
+        s.swap_used_kb as f64 / s.swap_total_kb as f64
+    } else {
+        0.0
+    };
     let swap = Gauge::default()
         .block(Block::default().borders(Borders::ALL).title(" Swap "))
         .gauge_style(Style::default().fg(Color::Yellow))
         .ratio(sr.clamp(0.0, 1.0))
-        .label(format!("{} / {}", human_kb(s.swap_used_kb), human_kb(s.swap_total_kb)));
+        .label(format!(
+            "{} / {}",
+            human_kb(s.swap_used_kb),
+            human_kb(s.swap_total_kb)
+        ));
     f.render_widget(swap, cols[2]);
     let flagged = s.procs.iter().filter(|p| !p.flags.is_empty()).count();
     let info = Paragraph::new(vec![Line::from(vec![
-        Span::raw(format!("load {:.2} {:.2} {:.2}  up {}  ", s.load[0], s.load[1], s.load[2], human_secs(s.uptime_secs))),
+        Span::raw(format!(
+            "load {:.2} {:.2} {:.2}  up {}  ",
+            s.load[0],
+            s.load[1],
+            s.load[2],
+            human_secs(s.uptime_secs)
+        )),
         Span::raw(format!("{} procs ", s.procs.len())),
-        if flagged > 0 { Span::styled(format!("⚠{flagged}"), Style::default().fg(WARN).bold()) } else { Span::raw("") },
+        if flagged > 0 {
+            Span::styled(format!("⚠{flagged}"), Style::default().fg(WARN).bold())
+        } else {
+            Span::raw("")
+        },
     ])])
-    .block(Block::default().borders(Borders::ALL).title(if s.privileged {
-        Span::styled(" root: full view ", Style::default().fg(Color::Green))
-    } else {
-        Span::styled(" user: partial view ", Style::default().fg(Color::Yellow))
-    }));
+    .block(
+        Block::default()
+            .borders(Borders::ALL)
+            .title(if s.privileged {
+                Span::styled(" root: full view ", Style::default().fg(Color::Green))
+            } else {
+                Span::styled(" user: partial view ", Style::default().fg(Color::Yellow))
+            }),
+    );
     f.render_widget(info, cols[3]);
 }
 
 fn processes(f: &mut Frame, app: &mut App, area: Rect) {
     let (list_area, detail_area) = if app.detail {
         let c = Layout::default()
-            .direction(if area.width > 160 { Direction::Horizontal } else { Direction::Vertical })
+            .direction(if area.width > 160 {
+                Direction::Horizontal
+            } else {
+                Direction::Vertical
+            })
             .constraints([Constraint::Percentage(60), Constraint::Percentage(40)])
             .split(area);
         (c[0], Some(c[1]))
@@ -86,17 +133,29 @@ fn processes(f: &mut Frame, app: &mut App, area: Rect) {
         .iter()
         .map(|p| {
             let indent = if app.tree && p.depth > 0 {
-                format!("{}{} ", "  ".repeat(p.depth - 1), if p.last_child { "└─" } else { "├─" })
+                format!(
+                    "{}{} ",
+                    "  ".repeat(p.depth - 1),
+                    if p.last_child { "└─" } else { "├─" }
+                )
             } else {
                 String::new()
             };
-            let name = if p.cmdline.is_empty() { format!("[{}]", p.comm) } else { p.cmdline.clone() };
+            let name = if p.cmdline.is_empty() {
+                format!("[{}]", p.comm)
+            } else {
+                p.cmdline.clone()
+            };
             let mut style = Style::default();
             if !p.flags.is_empty() {
                 style = style.fg(WARN).add_modifier(Modifier::BOLD);
             } else if p.kernel_thread {
                 style = style.fg(Color::DarkGray);
-            } else if p.cgroup.as_deref().is_some_and(|c| c.starts_with("docker:") || c.starts_with("podman:")) {
+            } else if p
+                .cgroup
+                .as_deref()
+                .is_some_and(|c| c.starts_with("docker:") || c.starts_with("podman:"))
+            {
                 style = style.fg(Color::Magenta);
             } else if p.uid == 0 {
                 style = style.fg(Color::LightBlue);
@@ -108,7 +167,12 @@ fn processes(f: &mut Frame, app: &mut App, area: Rect) {
                 Cell::from(human_kb(p.rss_kb)),
                 Cell::from(p.threads.to_string()),
                 Cell::from(p.state.to_string()),
-                Cell::from(format!("{}{}{}", indent, if p.flags.is_empty() { "" } else { "⚠ " }, name)),
+                Cell::from(format!(
+                    "{}{}{}",
+                    indent,
+                    if p.flags.is_empty() { "" } else { "⚠ " },
+                    name
+                )),
             ])
             .style(style)
         })
@@ -119,7 +183,11 @@ fn processes(f: &mut Frame, app: &mut App, area: Rect) {
         app.sort.label(),
         if app.desc { "↓" } else { "↑" },
         if app.tree { "tree " } else { "" },
-        if app.filter.is_empty() { String::new() } else { format!("filter:'{}'", app.filter) }
+        if app.filter.is_empty() {
+            String::new()
+        } else {
+            format!("filter:'{}'", app.filter)
+        }
     );
     let table = Table::new(
         rows,
@@ -135,7 +203,11 @@ fn processes(f: &mut Frame, app: &mut App, area: Rect) {
     )
     .header(Row::new(hdr).style(Style::default().fg(ACCENT).bold()))
     .block(Block::default().borders(Borders::ALL).title(title))
-    .row_highlight_style(Style::default().bg(Color::DarkGray).add_modifier(Modifier::BOLD))
+    .row_highlight_style(
+        Style::default()
+            .bg(Color::DarkGray)
+            .add_modifier(Modifier::BOLD),
+    )
     .highlight_symbol("▶ ");
     f.render_stateful_widget(table, list_area, &mut app.table);
 
@@ -144,11 +216,21 @@ fn processes(f: &mut Frame, app: &mut App, area: Rect) {
             .direction(Direction::Vertical)
             .constraints([Constraint::Length(3), Constraint::Min(1)])
             .split(d);
-        let titles: Vec<Line> = DetailTab::ALL.iter().map(|t| Line::from(t.title())).collect();
-        let idx = DetailTab::ALL.iter().position(|t| *t == app.detail_tab).unwrap_or(0);
+        let titles: Vec<Line> = DetailTab::ALL
+            .iter()
+            .map(|t| Line::from(t.title()))
+            .collect();
+        let idx = DetailTab::ALL
+            .iter()
+            .position(|t| *t == app.detail_tab)
+            .unwrap_or(0);
         let tabs = Tabs::new(titles)
             .select(idx)
-            .block(Block::default().borders(Borders::ALL).title(" Details (Tab) "))
+            .block(
+                Block::default()
+                    .borders(Borders::ALL)
+                    .title(" Details (Tab) "),
+            )
             .highlight_style(Style::default().fg(ACCENT).bold());
         f.render_widget(tabs, c[0]);
         let lines: Vec<Line> = app
@@ -189,13 +271,22 @@ fn network(f: &mut Frame, app: &mut App, area: Rect) {
                 s.local.clone(),
                 s.remote.clone(),
                 s.pid.map(|p| p.to_string()).unwrap_or_else(|| "-".into()),
-                if s.comm.is_empty() { "?".into() } else { s.comm.clone() },
+                if s.comm.is_empty() {
+                    "?".into()
+                } else {
+                    s.comm.clone()
+                },
                 vigil_core::users::name(s.uid).unwrap_or_else(|| s.uid.to_string()),
             ])
             .style(style)
         })
         .collect();
-    let listening = app.snap.sockets.iter().filter(|s| s.state == "LISTEN" || s.state == "BOUND").count();
+    let listening = app
+        .snap
+        .sockets
+        .iter()
+        .filter(|s| s.state == "LISTEN" || s.state == "BOUND")
+        .count();
     let public = app.snap.sockets.iter().filter(|s| s.public_remote).count();
     let t = Table::new(
         rows,
@@ -209,11 +300,20 @@ fn network(f: &mut Frame, app: &mut App, area: Rect) {
             Constraint::Min(8),
         ],
     )
-    .header(Row::new(["PROTO", "STATE", "LOCAL", "REMOTE", "PID", "PROCESS", "USER"]).style(Style::default().fg(ACCENT).bold()))
+    .header(
+        Row::new([
+            "PROTO", "STATE", "LOCAL", "REMOTE", "PID", "PROCESS", "USER",
+        ])
+        .style(Style::default().fg(ACCENT).bold()),
+    )
     .block(Block::default().borders(Borders::ALL).title(format!(
         " Network: {} sockets, {listening} listening, {public} to public IPs (yellow){} ",
         app.snap.sockets.len(),
-        if app.snap.privileged { "" } else { " – owners of other users' sockets need sudo" }
+        if app.snap.privileged {
+            ""
+        } else {
+            " – owners of other users' sockets need sudo"
+        }
     )))
     .row_highlight_style(Style::default().bg(Color::DarkGray))
     .highlight_symbol("▶ ");
@@ -243,7 +343,10 @@ vigil-top — keys
 Colours: red ⚠ suspicious · blue root · magenta container · grey kernel thread
 Network view: yellow = remote is a public IP, green = listening.
 Run with sudo to see every process's files, sockets, environment and hashes.";
-    f.render_widget(Paragraph::new(text).block(Block::default().borders(Borders::ALL).title(" Help ")), area);
+    f.render_widget(
+        Paragraph::new(text).block(Block::default().borders(Borders::ALL).title(" Help ")),
+        area,
+    );
 }
 
 fn footer(f: &mut Frame, app: &App, area: Rect) {
@@ -261,7 +364,12 @@ fn footer(f: &mut Frame, app: &App, area: Rect) {
 fn confirm(f: &mut Frame, pid: i32, sig: i32) {
     let area = f.area();
     let w = 50.min(area.width);
-    let r = Rect { x: area.width.saturating_sub(w) / 2, y: area.height / 2 - 2, width: w, height: 5 };
+    let r = Rect {
+        x: area.width.saturating_sub(w) / 2,
+        y: area.height / 2 - 2,
+        width: w,
+        height: 5,
+    };
     f.render_widget(Clear, r);
     let name = match sig {
         libc::SIGTERM => "SIGTERM",
@@ -271,8 +379,12 @@ fn confirm(f: &mut Frame, pid: i32, sig: i32) {
         _ => "signal",
     };
     f.render_widget(
-        Paragraph::new(format!("\nSend {name} to PID {pid}?  [y/N]"))
-            .block(Block::default().borders(Borders::ALL).title(" Confirm ").border_style(Style::default().fg(WARN))),
+        Paragraph::new(format!("\nSend {name} to PID {pid}?  [y/N]")).block(
+            Block::default()
+                .borders(Borders::ALL)
+                .title(" Confirm ")
+                .border_style(Style::default().fg(WARN)),
+        ),
         r,
     );
 }
@@ -312,7 +424,10 @@ mod tests {
         app.view = View::Help;
         assert!(render(&mut app, 120, 40).contains("vigil-top — keys"));
         app.view = View::Processes;
-        app.mode = Mode::ConfirmKill { pid: 1, sig: libc::SIGTERM };
+        app.mode = Mode::ConfirmKill {
+            pid: 1,
+            sig: libc::SIGTERM,
+        };
         assert!(render(&mut app, 120, 40).contains("Send SIGTERM to PID 1"));
         // Small terminals must not panic.
         app.mode = Mode::Normal;

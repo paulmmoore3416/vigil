@@ -127,18 +127,26 @@ impl Collector {
         let sys = self.proc.sysstat();
         let dt = sys.cpu_total.saturating_sub(self.prev_total);
         let didle = sys.cpu_idle.saturating_sub(self.prev_idle);
-        let cpu_pct = if dt > 0 && self.prev_total > 0 { 100.0 * (dt - didle.min(dt)) as f64 / dt as f64 } else { 0.0 };
+        let cpu_pct = if dt > 0 && self.prev_total > 0 {
+            100.0 * (dt - didle.min(dt)) as f64 / dt as f64
+        } else {
+            0.0
+        };
         let ncpu = sys.ncpu.max(1);
 
         let mut procs = Vec::new();
         let mut cur_cpu = HashMap::new();
         for pid in self.proc.pids() {
-            let Some(st) = self.proc.stat(pid) else { continue };
+            let Some(st) = self.proc.stat(pid) else {
+                continue;
+            };
             let status = self.proc.status(pid).unwrap_or_default();
             let ticks = st.utime + st.stime;
             cur_cpu.insert((pid, st.starttime), ticks);
             let cpu = match self.prev_cpu.get(&(pid, st.starttime)) {
-                Some(prev) if dt > 0 => 100.0 * ncpu as f64 * ticks.saturating_sub(*prev) as f64 / dt as f64,
+                Some(prev) if dt > 0 => {
+                    100.0 * ncpu as f64 * ticks.saturating_sub(*prev) as f64 / dt as f64
+                }
                 _ => 0.0,
             };
             let exe = self.proc.exe(pid);
@@ -151,7 +159,8 @@ impl Collector {
                 comm: st.comm.clone(),
                 exe,
                 cmdline,
-                user: vigil_core::users::name(status.ruid).unwrap_or_else(|| status.ruid.to_string()),
+                user: vigil_core::users::name(status.ruid)
+                    .unwrap_or_else(|| status.ruid.to_string()),
                 uid: status.ruid,
                 euid: status.euid,
                 state: st.state,
@@ -174,7 +183,11 @@ impl Collector {
         self.prev_total = sys.cpu_total;
         self.prev_idle = sys.cpu_idle;
 
-        let sockets = if with_sockets { self.sockets(&procs) } else { Vec::new() };
+        let sockets = if with_sockets {
+            self.sockets(&procs)
+        } else {
+            Vec::new()
+        };
         Snapshot {
             procs,
             sockets,
@@ -200,14 +213,24 @@ impl Collector {
                 SockRow {
                     proto: s.proto.to_string(),
                     local: fmt_ep(s.local, s.local_port),
-                    remote: if s.is_listen() { "*".into() } else { fmt_ep(s.remote, s.remote_port) },
+                    remote: if s.is_listen() {
+                        "*".into()
+                    } else {
+                        fmt_ep(s.remote, s.remote_port)
+                    },
                     state: if s.proto.starts_with("udp") {
-                        if s.is_listen() { "BOUND".into() } else { "CONNECTED".into() }
+                        if s.is_listen() {
+                            "BOUND".into()
+                        } else {
+                            "CONNECTED".into()
+                        }
                     } else {
                         s.state.as_str().to_string()
                     },
                     pid,
-                    comm: pid.and_then(|p| comm.get(&p).map(|c| c.to_string())).unwrap_or_default(),
+                    comm: pid
+                        .and_then(|p| comm.get(&p).map(|c| c.to_string()))
+                        .unwrap_or_default(),
                     uid: s.uid,
                     inode: s.inode,
                     public_remote: !s.is_listen() && !net::is_private(s.remote),
@@ -254,7 +277,9 @@ pub fn suspicion(p: &ProcRow) -> Vec<String> {
             f.push(format!("name '{}' differs from binary '{}'", p.comm, base));
         }
     }
-    let system_dir = ["/usr/", "/bin/", "/sbin/", "/opt/"].iter().any(|d| exe.starts_with(d));
+    let system_dir = ["/usr/", "/bin/", "/sbin/", "/opt/"]
+        .iter()
+        .any(|d| exe.starts_with(d));
     if p.uid != p.euid && p.euid == 0 && !exe.is_empty() && !system_dir {
         f.push("setuid root binary outside system directories".into());
     }
@@ -268,10 +293,42 @@ pub fn suspicion(p: &ProcRow) -> Vec<String> {
 /// apps rename their threads/processes.
 fn is_benign_rename(comm: &str, base: &str) -> bool {
     const LAUNCHERS: &[&str] = &[
-        "python", "python3", "perl", "ruby", "node", "bash", "sh", "dash", "zsh", "java", "electron", "bwrap",
-        "systemd", "busybox", "mono", "dotnet", "wine", "wine64", "wine64-preloader", "qemu", "env", "flatpak-spawn",
-        "ld-linux-x86-64.so.2", "chromium", "chrome", "firefox", "code", "electron36", "dockerd", "containerd-shim-runc-v2",
-        "podman", "conmon", "crun", "runc", "sudo", "su",
+        "python",
+        "python3",
+        "perl",
+        "ruby",
+        "node",
+        "bash",
+        "sh",
+        "dash",
+        "zsh",
+        "java",
+        "electron",
+        "bwrap",
+        "systemd",
+        "busybox",
+        "mono",
+        "dotnet",
+        "wine",
+        "wine64",
+        "wine64-preloader",
+        "qemu",
+        "env",
+        "flatpak-spawn",
+        "ld-linux-x86-64.so.2",
+        "chromium",
+        "chrome",
+        "firefox",
+        "code",
+        "electron36",
+        "dockerd",
+        "containerd-shim-runc-v2",
+        "podman",
+        "conmon",
+        "crun",
+        "runc",
+        "sudo",
+        "su",
     ];
     let b = base.trim_end_matches(|c: char| c.is_ascii_digit() || c == '.');
     LAUNCHERS.iter().any(|l| base.starts_with(l) || b == *l)
@@ -309,14 +366,21 @@ pub fn filter<'a>(procs: &'a [ProcRow], q: &str, show_kernel: bool) -> Vec<&'a P
 pub fn sort(rows: &mut [ProcRow], key: SortKey, desc: bool) {
     rows.sort_by(|a, b| {
         let o = match key {
-            SortKey::Cpu => a.cpu_pct.partial_cmp(&b.cpu_pct).unwrap_or(std::cmp::Ordering::Equal),
+            SortKey::Cpu => a
+                .cpu_pct
+                .partial_cmp(&b.cpu_pct)
+                .unwrap_or(std::cmp::Ordering::Equal),
             SortKey::Mem => a.rss_kb.cmp(&b.rss_kb),
             SortKey::Pid => a.pid.cmp(&b.pid),
             SortKey::Name => a.comm.to_lowercase().cmp(&b.comm.to_lowercase()),
             SortKey::User => a.user.cmp(&b.user),
         };
         let o = o.then(a.pid.cmp(&b.pid));
-        if desc { o.reverse() } else { o }
+        if desc {
+            o.reverse()
+        } else {
+            o
+        }
     });
 }
 
@@ -338,7 +402,13 @@ pub fn tree(rows: Vec<ProcRow>, key: SortKey, desc: bool) -> Vec<ProcRow> {
     }
     sort(&mut roots, key, desc);
     let mut out = Vec::new();
-    fn walk(r: ProcRow, depth: usize, last: bool, ch: &mut BTreeMap<i32, Vec<ProcRow>>, out: &mut Vec<ProcRow>) {
+    fn walk(
+        r: ProcRow,
+        depth: usize,
+        last: bool,
+        ch: &mut BTreeMap<i32, Vec<ProcRow>>,
+        out: &mut Vec<ProcRow>,
+    ) {
         let pid = r.pid;
         let mut r = r;
         r.depth = depth;
@@ -372,7 +442,13 @@ pub fn human_kb(kb: u64) -> String {
 pub fn human_secs(s: f64) -> String {
     let s = s as u64;
     let (d, h, m, sec) = (s / 86400, s / 3600 % 24, s / 60 % 60, s % 60);
-    if d > 0 { format!("{d}d{h:02}h") } else if h > 0 { format!("{h}:{m:02}:{sec:02}") } else { format!("{m}:{sec:02}") }
+    if d > 0 {
+        format!("{d}d{h:02}h")
+    } else if h > 0 {
+        format!("{h}:{m:02}:{sec:02}")
+    } else {
+        format!("{m}:{sec:02}")
+    }
 }
 
 #[cfg(test)]
@@ -425,7 +501,13 @@ mod tests {
 
     #[test]
     fn tree_order_and_orphans() {
-        let rows = vec![row(1, 0, "init", ""), row(10, 1, "a", ""), row(11, 10, "b", ""), row(12, 1, "c", ""), row(50, 999, "orphan", "")];
+        let rows = vec![
+            row(1, 0, "init", ""),
+            row(10, 1, "a", ""),
+            row(11, 10, "b", ""),
+            row(12, 1, "c", ""),
+            row(50, 999, "orphan", ""),
+        ];
         let t = tree(rows, SortKey::Pid, false);
         let order: Vec<(i32, usize)> = t.iter().map(|r| (r.pid, r.depth)).collect();
         assert_eq!(order, vec![(1, 0), (10, 1), (11, 2), (12, 1), (50, 0)]);
@@ -434,7 +516,10 @@ mod tests {
 
     #[test]
     fn filtering() {
-        let mut rows = vec![row(1, 0, "init", "/sbin/init"), row(2, 1, "evil", "/tmp/evil")];
+        let mut rows = vec![
+            row(1, 0, "init", "/sbin/init"),
+            row(2, 1, "evil", "/tmp/evil"),
+        ];
         rows[1].flags = suspicion(&rows[1]);
         assert_eq!(filter(&rows, "EVIL", true).len(), 1);
         assert_eq!(filter(&rows, "!", true).len(), 1);

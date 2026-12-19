@@ -1,0 +1,274 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Vigil — Microsoft's endpoint security toolbox, rebuilt for Linux in Rust</title>
+<meta name="description" content="Vigil: Process Explorer, Sysmon, Defender ASR, Sentinel SIEM and LAPS equivalents for Linux, written in Rust. Telemetry, exec prevention, correlation, incidents and password escrow in one suite.">
+<meta property="og:title" content="Vigil — endpoint security suite for Linux in Rust">
+<meta property="og:description" content="Process Explorer · Sysmon · ASR · Sentinel · LAPS — five tools, one event schema, one console.">
+<meta property="og:image" content="assets/sentinel-overview.png">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><path d='M16 2 4 7v8c0 7.5 5.1 13.4 12 15 6.9-1.6 12-7.5 12-15V7z' fill='%237aa2f7'/></svg>">
+<style>
+:root{--bg:#0f1115;--panel:#161a21;--panel2:#1b2029;--line:#262c36;--fg:#e6e8ec;--muted:#9aa3b2;--accent:#7aa2f7;--accent2:#5fb4b0;--warn:#e0b060;--bad:#f46f7a;--mono:ui-monospace,"JetBrains Mono","Fira Code",Menlo,Consolas,monospace}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth}
+body{margin:0;background:var(--bg);color:var(--fg);font:16px/1.6 Inter,system-ui,-apple-system,"Segoe UI",sans-serif;-webkit-font-smoothing:antialiased}
+a{color:var(--accent);text-decoration:none}a:hover{text-decoration:underline}
+code,pre,.mono{font-family:var(--mono)}
+code{background:var(--panel2);border:1px solid var(--line);padding:.05em .35em;border-radius:5px;font-size:.88em}
+pre{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:16px 18px;overflow-x:auto;font-size:13.5px;line-height:1.55;margin:0}
+pre code{background:none;border:0;padding:0;font-size:inherit}
+.c{color:#6b7385}.k{color:var(--accent2)}
+.wrap{max-width:1120px;margin:0 auto;padding:0 24px}
+nav{position:sticky;top:0;z-index:5;background:rgba(15,17,21,.85);backdrop-filter:blur(10px);border-bottom:1px solid var(--line)}
+nav .wrap{display:flex;align-items:center;gap:26px;height:58px}
+nav .logo{font-weight:700;letter-spacing:.04em;color:var(--fg);display:flex;align-items:center;gap:9px}
+nav .logo span{color:var(--accent)}
+nav .links{display:flex;gap:20px;margin-left:auto;font-size:14.5px}
+nav .links a{color:var(--muted)}nav .links a:hover{color:var(--fg);text-decoration:none}
+header.hero{padding:92px 0 56px;text-align:center}
+.eyebrow{display:inline-block;font:600 12.5px var(--mono);letter-spacing:.08em;color:var(--accent2);border:1px solid var(--line);border-radius:999px;padding:5px 12px;margin-bottom:24px}
+h1{font-size:clamp(34px,5.4vw,58px);line-height:1.08;margin:0 0 20px;letter-spacing:-.02em}
+h1 em{font-style:normal;background:linear-gradient(90deg,var(--accent),var(--accent2));-webkit-background-clip:text;background-clip:text;color:transparent}
+.lede{font-size:19px;color:var(--muted);max-width:740px;margin:0 auto 32px}
+.cta{display:flex;gap:12px;justify-content:center;flex-wrap:wrap}
+.btn{display:inline-flex;align-items:center;gap:8px;padding:12px 20px;border-radius:10px;font-weight:600;font-size:15px;border:1px solid var(--line);color:var(--fg);background:var(--panel)}
+.btn.primary{background:var(--accent);border-color:var(--accent);color:#0b0d12}
+.btn:hover{text-decoration:none;filter:brightness(1.08)}
+.stats{display:flex;gap:40px;justify-content:center;flex-wrap:wrap;margin-top:48px;color:var(--muted);font-size:14px}
+.stats b{display:block;font-size:26px;color:var(--fg)}
+section{padding:72px 0;border-top:1px solid var(--line)}
+h2{font-size:32px;margin:0 0 10px;letter-spacing:-.01em}
+.sub{color:var(--muted);margin:0 0 36px;max-width:760px}
+.grid{display:grid;gap:18px}
+.g3{grid-template-columns:repeat(auto-fit,minmax(310px,1fr))}
+.g2{grid-template-columns:repeat(auto-fit,minmax(420px,1fr))}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:22px 22px 20px}
+.card h3{margin:0 0 4px;font-size:19px;display:flex;align-items:baseline;gap:10px;flex-wrap:wrap}
+.card .ms{font:500 12.5px var(--mono);color:var(--accent2)}
+.card p{margin:8px 0 12px;color:var(--muted);font-size:15px}
+.card ul{margin:0;padding-left:18px;color:var(--fg);font-size:14.5px}
+.card li{margin:4px 0}
+.shot{border:1px solid var(--line);border-radius:12px;overflow:hidden;background:var(--panel)}
+.shot img{display:block;width:100%;height:auto}
+.shot figcaption{padding:10px 14px;font-size:13.5px;color:var(--muted);border-top:1px solid var(--line)}
+.tabs{display:flex;gap:6px;margin-bottom:12px;flex-wrap:wrap}
+.tabs button{background:var(--panel);border:1px solid var(--line);color:var(--muted);padding:8px 14px;border-radius:8px;font:500 14px inherit;cursor:pointer}
+.tabs button.on{color:var(--fg);border-color:var(--accent)}
+.steps{counter-reset:s;display:grid;gap:16px}
+.step{display:grid;grid-template-columns:42px 1fr;gap:14px;align-items:start}
+.step:before{counter-increment:s;content:counter(s);width:34px;height:34px;border-radius:50%;display:grid;place-items:center;background:var(--panel2);border:1px solid var(--line);font-weight:700;color:var(--accent)}
+.step h4{margin:4px 0 8px;font-size:16.5px}
+.arch{font-size:12.5px;line-height:1.4;color:#c5cbd6}
+table{width:100%;border-collapse:collapse;font-size:14.5px}
+th,td{text-align:left;padding:9px 10px;border-bottom:1px solid var(--line);vertical-align:top}
+th{color:var(--muted);font-weight:600;font-size:12.5px;letter-spacing:.05em;text-transform:uppercase}
+.pill{display:inline-block;font:600 11.5px var(--mono);padding:2px 8px;border-radius:999px;border:1px solid var(--line);color:var(--muted);margin:2px 4px 2px 0}
+.docs a{display:block;padding:10px 14px;border:1px solid var(--line);border-radius:10px;background:var(--panel);color:var(--fg);margin-bottom:8px;font-size:15px}
+.docs a span{color:var(--muted);font-size:13.5px;display:block}
+.docs a:hover{border-color:var(--accent);text-decoration:none}
+footer{border-top:1px solid var(--line);padding:36px 0 60px;color:var(--muted);font-size:13.5px}
+@media (max-width:640px){nav .links{display:none}.g2{grid-template-columns:1fr}header.hero{padding-top:60px}}
+</style>
+</head>
+<body>
+<nav><div class="wrap">
+  <a class="logo" href="#"><svg width="20" height="20" viewBox="0 0 32 32"><path d="M16 2 4 7v8c0 7.5 5.1 13.4 12 15 6.9-1.6 12-7.5 12-15V7z" fill="#7aa2f7"/><path d="m11 16 4 4 7-8" stroke="#0f1115" stroke-width="3" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>VIGIL</a>
+  <div class="links"><a href="#tools">Tools</a><a href="#console">Console</a><a href="#install">Install</a><a href="#use">Use</a><a href="#integrations">Integrations</a><a href="#docs">Docs</a><a href="https://github.com/paulmmoore3416/vigil">GitHub</a></div>
+</div></nav>
+
+<header class="hero"><div class="wrap">
+  <div class="eyebrow">OPEN SOURCE · RUST · LINUX</div>
+  <h1>Microsoft's endpoint security toolbox,<br><em>rebuilt for Linux.</em></h1>
+  <p class="lede">Vigil brings the ideas behind Process Explorer, Sysmon, Defender Attack Surface Reduction, Sentinel and LAPS to Linux: five Rust tools that share one event schema, one rule language and one incident console.</p>
+  <div class="cta">
+    <a class="btn primary" href="#install">Install in 3 commands →</a>
+    <a class="btn" href="https://github.com/paulmmoore3416/vigil">★ View on GitHub</a>
+    <a class="btn" href="#demo">Try the demo</a>
+  </div>
+  <div class="stats">
+    <div><b>5</b>tools + umbrella CLI</div>
+    <div><b>66</b>detection, ASR &amp; correlation rules</div>
+    <div><b>5</b>integrations</div>
+    <div><b>0</b>C or eBPF toolchain needed</div>
+  </div>
+</div></header>
+
+<section id="tools"><div class="wrap">
+  <h2>Five tools, one pipeline</h2>
+  <p class="sub">Each component does one job, runs on its own and talks to the others through append-only JSON Lines. Start one, start them all, upgrade any of them independently.</p>
+  <div class="grid g3">
+    <div class="card"><h3>vigil-top <span class="ms">≈ Process Explorer</span></h3>
+      <p>A terminal process explorer that tells you what to worry about.</p>
+      <ul><li>Process tree, CPU, memory, threads</li><li>Open files, sockets, modules, masked environment, ancestry</li><li>Flags deleted and fileless binaries, temp-dir execution, masquerading, rogue setuid</li><li>Signals, SHA-256, JSON snapshots for scripts</li></ul></div>
+    <div class="card"><h3>vigil-mon <span class="ms">≈ Sysmon</span></h3>
+      <p>Kernel-fed telemetry with a detection rule engine.</p>
+      <ul><li>Exec, exit and uid changes via the netlink proc connector</li><li>Connections and listeners via conntrack and socket tables, attributed to processes</li><li>Persistence-path file changes via inotify and fanotify</li><li>43 rules mapped to MITRE ATT&amp;CK</li></ul></div>
+    <div class="card"><h3>vigil-guard <span class="ms">≈ Defender ASR</span></h3>
+      <p>Allow or deny every program start, in the kernel's exec path.</p>
+      <ul><li>Blocks execution from /tmp, /dev/shm and Downloads</li><li>Stops browsers, viewers and web servers from spawning shells</li><li>Audit mode, replay and simulate before you enforce</li><li>Fail-open design, root-safe, 1-second break-glass</li></ul></div>
+    <div class="card"><h3>vigil-sentinel <span class="ms">≈ Microsoft Sentinel</span></h3>
+      <p>A single-host SIEM with correlation and a web console.</p>
+      <ul><li>Ingests Vigil, Suricata, CrowdSec, honeypot, Pi-hole and Wi-Fi IDS</li><li>Single, threshold and multi-step sequence correlation</li><li>IDS alerts attributed to the local process that made the connection</li><li>Incident lifecycle, KQL-style hunting, JSON API</li></ul></div>
+    <div class="card"><h3>vigil-laps <span class="ms">≈ Windows LAPS</span></h3>
+      <p>Unique, rotating admin passwords with write-only escrow.</p>
+      <ul><li>Escrowed with age public-key encryption before being applied</li><li>The host can write escrow but never read it</li><li>Audited retrieval with automatic post-use rotation</li><li>Local accounts or any service settable from stdin</li></ul></div>
+    <div class="card"><h3>vigil <span class="ms">umbrella CLI</span></h3>
+      <p>One command for the whole suite.</p>
+      <ul><li><code>status</code>: health, counters, incidents</li><li><code>tail</code>: live, coloured Event-Viewer stream</li><li><code>doctor</code>: every problem with its fix</li><li>Waybar module, NetGuard desktop-alert bridge</li></ul></div>
+  </div>
+</div></section>
+
+<section id="console"><div class="wrap">
+  <h2>The Sentinel console</h2>
+  <p class="sub">Overview, incidents, hunting, rules and health in a dependency-free page served from <code>127.0.0.1:47190</code>. The screenshots show the built-in synthetic demo dataset.</p>
+  <div class="tabs" id="shot-tabs">
+    <button class="on" data-s="overview">Overview</button><button data-s="incident">Incident</button><button data-s="incidents">Incidents</button><button data-s="hunt">Hunt</button><button data-s="rules">Rules</button>
+  </div>
+  <figure class="shot" style="margin:0"><img id="shot" src="assets/sentinel-overview.png" alt="Vigil Sentinel overview dashboard" loading="lazy"><figcaption id="shot-cap">KPIs, 24-hour activity by severity, sources, processes using the network, top remote addresses and open incidents.</figcaption></figure>
+</div></section>
+
+<section><div class="wrap">
+  <h2>Architecture</h2>
+  <p class="sub">Stable kernel interfaces only: no kernel module, no eBPF compiler, no BTF matrix. Files are the bus, so a stopped consumer simply catches up from its saved cursor.</p>
+<pre class="arch">                    ┌──────────────── kernel ─────────────────┐
+                    │ proc connector  conntrack  inotify      │
+                    │ fanotify        /proc      /proc/modules│
+                    └───┬──────────────┬──────────────┬───────┘
+                        │              │              │ FAN_OPEN_EXEC_PERM
+                 ┌──────▼──────┐       │        ┌─────▼───────┐
+  vigil-top ◄────┤ vigil-core  │       │        │ vigil-guard │──► guard.jsonl
+                 │ procfs, net,│  ┌────▼─────┐  │ allow/deny  │
+                 │ rules, event│◄─┤ vigil-mon│  └─────────────┘
+                 └─────────────┘  │ sensors →│──► events.jsonl
+                                  │ pipeline │──► alerts.jsonl ──► desktop notifications
+                                  └──────────┘
+   Suricata · CrowdSec · honeypot · Pi-hole ─┐
+   events.jsonl · guard.jsonl ───────────────┴──► vigil-sentinel
+                         tail → normalize → SQLite → enrich → correlate → incidents
+                         ├─ web console + JSON API      ├─ ntfy / Discord / Slack
+                         └─ Prometheus /metrics         ├─ syslog / CEF → external SIEM
+                                                        └─ CrowdSec active response</pre>
+</div></section>
+
+<section id="install"><div class="wrap">
+  <h2>Install</h2>
+  <p class="sub">Linux 5.x+ with the stock distribution kernel and Rust 1.85+. SQLite is bundled and crypto and TLS are pure Rust, so there is nothing else to install.</p>
+  <div class="grid g2">
+    <div class="steps">
+      <div class="step"><div><h4>Build and install</h4>
+<pre><code>git clone https://github.com/paulmmoore3416/vigil
+cd vigil
+./packaging/install.sh</code></pre></div></div>
+      <div class="step"><div><h4>Check everything</h4>
+<pre><code>sudo vigil doctor   <span class="c"># every ✗ prints its fix</span></code></pre></div></div>
+      <div class="step"><div><h4>Start the services</h4>
+<pre><code>sudo systemctl enable --now vigil-mon vigil-sentinel
+vigil open          <span class="c"># http://127.0.0.1:47190</span></code></pre></div></div>
+    </div>
+    <div class="card">
+      <h3>What the installer sets up</h3>
+      <ul>
+        <li>Binaries in <code>/usr/local/bin</code></li>
+        <li>Configs and rule packs in <code>/etc/vigil</code>; your edits are never overwritten</li>
+        <li>Hardened systemd units: capability bounding, <code>ProtectSystem=strict</code>, W^X, syscall filters</li>
+        <li>Man pages for every command and sub-command</li>
+        <li>bash, zsh and fish completions, plus desktop launchers</li>
+      </ul>
+      <p style="margin-top:16px">Arch Linux: <code>cd packaging/arch &amp;&amp; makepkg -si</code></p>
+      <p id="demo"><b>Just looking?</b> <code>./scripts/demo.sh</code> runs the console on a synthetic 24-hour dataset with no root and nothing installed.</p>
+    </div>
+  </div>
+</div></section>
+
+<section id="use"><div class="wrap">
+  <h2>Use it</h2>
+  <p class="sub">The everyday commands. Each tool has a full guide in the docs.</p>
+  <div class="grid g2">
+<pre><code><span class="c"># Explore processes (press ? for keys, ! for suspicious only)</span>
+sudo vigil-top
+
+<span class="c"># Watch detections live</span>
+vigil tail --rules-only --min medium
+
+<span class="c"># Hunt across everything</span>
+vigil-sentinel query 'severity>=high since:7d'
+vigil-sentinel query 'source:suricata comm:*'
+vigil-sentinel query 'kind:process_exec parent:firefox'
+
+<span class="c"># Work incidents</span>
+vigil-sentinel incidents
+vigil-sentinel set 42 closed --note "backup job"</code></pre>
+<pre><code><span class="c"># Prevention: audit first, measure, then enforce</span>
+sudo systemctl enable --now vigil-guard
+vigil-guard replay /var/log/vigil/events.jsonl
+vigil-guard simulate --actor-comm firefox /usr/bin/bash
+sudo touch /run/vigil/guard.disable   <span class="c"># break-glass</span>
+
+<span class="c"># Password escrow: key on USB, never on the host</span>
+vigil-laps keygen --out /run/media/$USER/USB/laps.key
+sudo vigil-laps rotate
+sudo vigil-laps show breakglass -i laps.key --rotate-after 4h</code></pre>
+  </div>
+</div></section>
+
+<section id="integrations"><div class="wrap">
+  <h2>Integrations</h2>
+  <p class="sub">Off by default and configured in one file. Deliveries run on their own thread, so a slow endpoint never stalls detection.</p>
+  <table>
+    <tr><th>Integration</th><th>What it does</th><th>Formats / targets</th></tr>
+    <tr><td><b>Push notifications</b></td><td>A message for each new incident at or above a chosen severity, optionally filtered by rule</td><td><span class="pill">ntfy</span><span class="pill">Discord</span><span class="pill">Slack</span><span class="pill">Mattermost</span><span class="pill">JSON</span></td></tr>
+    <tr><td><b>SIEM forwarding</b></td><td>Incidents and high-severity records sent to your central SIEM</td><td><span class="pill">RFC 5424</span><span class="pill">ArcSight CEF</span><span class="pill">UDP</span><span class="pill">TCP</span><span class="pill">Wazuh · Splunk · Elastic · Graylog</span></td></tr>
+    <tr><td><b>Active response</b></td><td>Bans attacker IPs from port-scan, honeypot and ban-burst incidents. Dry-run by default; private and Tailscale addresses are never banned</td><td><span class="pill">CrowdSec cscli</span><span class="pill">Docker</span></td></tr>
+    <tr><td><b>Metrics</b></td><td>Ingest rates, open incidents, guard verdicts, heartbeat ages, integration outcomes</td><td><span class="pill">Prometheus</span><span class="pill">Grafana</span></td></tr>
+    <tr><td><b>Desktop</b></td><td>Waybar health indicator and native pop-ups through the NetGuard alert daemon</td><td><span class="pill">Waybar</span><span class="pill">NetGuard</span></td></tr>
+  </table>
+</div></section>
+
+<section id="docs"><div class="wrap">
+  <h2>Documentation</h2>
+  <p class="sub">User guides for every tool, references for detection engineers, and internals for contributors.</p>
+  <div class="grid g3 docs">
+    <div>
+      <a href="https://github.com/paulmmoore3416/vigil/blob/main/docs/guides/getting-started.md">Getting started<span>install, first run, first detection</span></a>
+      <a href="https://github.com/paulmmoore3416/vigil/blob/main/docs/guides/vigil-top.md">vigil-top guide<span>keys, flags and what they mean</span></a>
+      <a href="https://github.com/paulmmoore3416/vigil/blob/main/docs/guides/vigil-mon.md">vigil-mon guide<span>sensors, detections, tuning</span></a>
+      <a href="https://github.com/paulmmoore3416/vigil/blob/main/docs/guides/vigil-guard.md">vigil-guard guide<span>audit → replay → enforce</span></a>
+    </div>
+    <div>
+      <a href="https://github.com/paulmmoore3416/vigil/blob/main/docs/guides/vigil-sentinel.md">vigil-sentinel guide<span>console, incidents, back-fill</span></a>
+      <a href="https://github.com/paulmmoore3416/vigil/blob/main/docs/guides/vigil-laps.md">vigil-laps guide<span>keys, accounts, retrieval</span></a>
+      <a href="https://github.com/paulmmoore3416/vigil/blob/main/docs/guides/integrations.md">Integrations<span>webhooks, syslog, CrowdSec, Prometheus</span></a>
+      <a href="https://github.com/paulmmoore3416/vigil/blob/main/docs/operations.md">Operations runbook<span>upgrades, backup, troubleshooting, IR checklist</span></a>
+    </div>
+    <div>
+      <a href="https://github.com/paulmmoore3416/vigil/blob/main/docs/architecture.md">Architecture<span>design decisions and data flow</span></a>
+      <a href="https://github.com/paulmmoore3416/vigil/blob/main/docs/reference/rules.md">Rule &amp; correlation language<span>conditions, actions, sequences</span></a>
+      <a href="https://github.com/paulmmoore3416/vigil/blob/main/docs/reference/rule-catalog.md">Rule catalog<span>all 66 shipped rules</span></a>
+      <a href="https://github.com/paulmmoore3416/vigil/blob/main/docs/developer/development.md">Developer guide<span>build, test, add sensors and rules</span></a>
+    </div>
+  </div>
+</div></section>
+
+<footer><div class="wrap">
+  Vigil is dual-licensed under MIT or Apache-2.0. Read the <a href="https://github.com/paulmmoore3416/vigil/blob/main/docs/security-model.md">security model</a> for what it does and does not protect against.<br>
+  Microsoft, Sysinternals, Sysmon, Defender, Sentinel and LAPS are trademarks of Microsoft Corporation. Vigil is an independent project, not affiliated with or endorsed by Microsoft; the names describe equivalent functionality only.
+</div></footer>
+
+<script>
+const caps = {
+  overview: "KPIs, 24-hour activity by severity, sources, processes using the network, top remote addresses and open incidents.",
+  incident: "An incident from rule VS-1003: a Suricata alert joined to the process that opened the connection.",
+  incidents: "Triage queue: filter by status, open, acknowledge, close or reopen with a note.",
+  hunt: "Hunting with the query language: severity>=medium -source:suricata.",
+  rules: "Every correlation rule with its type, window and description."
+};
+document.querySelectorAll("#shot-tabs button").forEach(b => b.onclick = () => {
+  document.querySelectorAll("#shot-tabs button").forEach(x => x.classList.toggle("on", x === b));
+  document.getElementById("shot").src = "assets/sentinel-" + b.dataset.s + ".png";
+  document.getElementById("shot-cap").textContent = caps[b.dataset.s];
+});
+</script>
+</body>
+</html>

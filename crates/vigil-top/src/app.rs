@@ -110,7 +110,9 @@ impl App {
 
     pub fn refresh(&mut self) {
         if !self.paused {
-            self.snap = self.collector.collect(self.view == View::Network || self.detail_tab == DetailTab::Sockets);
+            self.snap = self
+                .collector
+                .collect(self.view == View::Network || self.detail_tab == DetailTab::Sockets);
         }
         self.rebuild();
     }
@@ -118,7 +120,10 @@ impl App {
     /// Re-apply filter/sort/tree to the current snapshot, keeping the selected pid.
     pub fn rebuild(&mut self) {
         let keep = self.selected_pid;
-        let rows: Vec<ProcRow> = model::filter(&self.snap.procs, &self.filter, self.show_kernel).into_iter().cloned().collect();
+        let rows: Vec<ProcRow> = model::filter(&self.snap.procs, &self.filter, self.show_kernel)
+            .into_iter()
+            .cloned()
+            .collect();
         self.rows = if self.tree {
             model::tree(rows, self.sort, self.desc)
         } else {
@@ -131,8 +136,16 @@ impl App {
                 self.table.select(Some(i));
             }
         }
-        let sel = self.table.selected().unwrap_or(0).min(self.rows.len().saturating_sub(1));
-        self.table.select(if self.rows.is_empty() { None } else { Some(sel) });
+        let sel = self
+            .table
+            .selected()
+            .unwrap_or(0)
+            .min(self.rows.len().saturating_sub(1));
+        self.table.select(if self.rows.is_empty() {
+            None
+        } else {
+            Some(sel)
+        });
         self.selected_pid = self.selected().map(|r| r.pid);
         self.detail_lines = self.build_detail();
     }
@@ -149,7 +162,8 @@ impl App {
                     return;
                 }
                 let cur = self.net_table.selected().unwrap_or(0) as isize;
-                self.net_table.select(Some((cur + delta).clamp(0, n as isize - 1) as usize));
+                self.net_table
+                    .select(Some((cur + delta).clamp(0, n as isize - 1) as usize));
             }
             _ => {
                 let n = self.rows.len();
@@ -157,7 +171,8 @@ impl App {
                     return;
                 }
                 let cur = self.table.selected().unwrap_or(0) as isize;
-                self.table.select(Some((cur + delta).clamp(0, n as isize - 1) as usize));
+                self.table
+                    .select(Some((cur + delta).clamp(0, n as isize - 1) as usize));
                 self.selected_pid = self.selected().map(|r| r.pid);
                 self.detail_scroll = 0;
                 self.detail_lines = self.build_detail();
@@ -225,7 +240,11 @@ impl App {
                 self.filter.clear();
             }
             KeyCode::Char('!') => {
-                self.filter = if self.filter == "!" { String::new() } else { "!".into() };
+                self.filter = if self.filter == "!" {
+                    String::new()
+                } else {
+                    "!".into()
+                };
                 self.rebuild();
             }
             KeyCode::Char('s') => {
@@ -261,7 +280,11 @@ impl App {
             KeyCode::Char('U') => self.detail_scroll = self.detail_scroll.saturating_sub(3),
             KeyCode::Char(' ') | KeyCode::Char('p') => {
                 self.paused = !self.paused;
-                self.status = if self.paused { "paused".into() } else { "resumed".into() };
+                self.status = if self.paused {
+                    "paused".into()
+                } else {
+                    "resumed".into()
+                };
             }
             KeyCode::Char('x') => self.ask_kill(libc::SIGTERM),
             KeyCode::Char('X') => self.ask_kill(libc::SIGKILL),
@@ -289,7 +312,9 @@ impl App {
 
     /// Build the text for the detail pane.
     pub fn build_detail(&mut self) -> Vec<String> {
-        let Some(p) = self.selected().cloned() else { return vec!["no process selected".into()] };
+        let Some(p) = self.selected().cloned() else {
+            return vec!["no process selected".into()];
+        };
         let proc = self.collector.proc().clone();
         let mut out = Vec::new();
         let denied = |v: &[String]| v.is_empty();
@@ -298,24 +323,56 @@ impl App {
                 let status = proc.status(p.pid).unwrap_or_default();
                 out.push(format!("PID        {}   PPID {}", p.pid, p.ppid));
                 out.push(format!("Name       {}", p.comm));
-                out.push(format!("Image      {}", if p.exe.is_empty() { "<unreadable>" } else { &p.exe }));
+                out.push(format!(
+                    "Image      {}",
+                    if p.exe.is_empty() {
+                        "<unreadable>"
+                    } else {
+                        &p.exe
+                    }
+                ));
                 out.push(format!("Command    {}", p.cmdline));
                 out.push(format!("CWD        {}", proc.cwd(p.pid)));
-                out.push(format!("User       {} (uid {}, euid {})", p.user, p.uid, p.euid));
+                out.push(format!(
+                    "User       {} (uid {}, euid {})",
+                    p.user, p.uid, p.euid
+                ));
                 out.push(format!("State      {}   Threads {}", p.state, p.threads));
-                out.push(format!("Memory     RSS {}   Swap {}", model::human_kb(p.rss_kb), model::human_kb(status.vm_swap_kb)));
-                out.push(format!("CPU time   {:.2}s   now {:.1}%", p.cpu_time, p.cpu_pct));
+                out.push(format!(
+                    "Memory     RSS {}   Swap {}",
+                    model::human_kb(p.rss_kb),
+                    model::human_kb(status.vm_swap_kb)
+                ));
+                out.push(format!(
+                    "CPU time   {:.2}s   now {:.1}%",
+                    p.cpu_time, p.cpu_pct
+                ));
                 if let Some((r, w)) = proc.io(p.pid) {
-                    out.push(format!("Disk I/O   read {}  written {}", model::human_kb(r / 1024), model::human_kb(w / 1024)));
+                    out.push(format!(
+                        "Disk I/O   read {}  written {}",
+                        model::human_kb(r / 1024),
+                        model::human_kb(w / 1024)
+                    ));
                 }
-                out.push(format!("TTY        {}", p.tty.clone().unwrap_or_else(|| "-".into())));
-                out.push(format!("Cgroup     {}", p.cgroup.clone().unwrap_or_else(|| "-".into())));
+                out.push(format!(
+                    "TTY        {}",
+                    p.tty.clone().unwrap_or_else(|| "-".into())
+                ));
+                out.push(format!(
+                    "Cgroup     {}",
+                    p.cgroup.clone().unwrap_or_else(|| "-".into())
+                ));
                 out.push(format!(
                     "Security   CapEff {:#x}  Seccomp {}  NoNewPrivs {}",
                     status.cap_eff, status.seccomp, status.no_new_privs
                 ));
-                let sha = self.sha_cache.sha256(&std::path::PathBuf::from(format!("/proc/{}/exe", p.pid)));
-                out.push(format!("SHA-256    {}", sha.unwrap_or_else(|| "<unreadable – run as root>".into())));
+                let sha = self
+                    .sha_cache
+                    .sha256(&std::path::PathBuf::from(format!("/proc/{}/exe", p.pid)));
+                out.push(format!(
+                    "SHA-256    {}",
+                    sha.unwrap_or_else(|| "<unreadable – run as root>".into())
+                ));
                 if !p.flags.is_empty() {
                     out.push(String::new());
                     out.push("⚠ Suspicious:".into());
@@ -327,26 +384,42 @@ impl App {
             DetailTab::Files => {
                 let fds = proc.fds(p.pid);
                 if fds.is_empty() {
-                    out.push("no file descriptors visible (exited, or not yours – run with sudo)".into());
+                    out.push(
+                        "no file descriptors visible (exited, or not yours – run with sudo)".into(),
+                    );
                 }
                 for f in fds {
                     out.push(format!("{:>5}  {}", f.fd, f.target));
                 }
             }
             DetailTab::Sockets => {
-                let inodes: Vec<u64> = proc.fds(p.pid).iter().filter_map(|f| f.socket_inode()).collect();
-                let socks: Vec<_> = self.snap.sockets.iter().filter(|s| inodes.contains(&s.inode)).collect();
+                let inodes: Vec<u64> = proc
+                    .fds(p.pid)
+                    .iter()
+                    .filter_map(|f| f.socket_inode())
+                    .collect();
+                let socks: Vec<_> = self
+                    .snap
+                    .sockets
+                    .iter()
+                    .filter(|s| inodes.contains(&s.inode))
+                    .collect();
                 if socks.is_empty() {
                     out.push("no inet sockets (unix sockets are listed under Files)".into());
                 }
                 for s in socks {
-                    out.push(format!("{:<5} {:<12} {:<28} → {}", s.proto, s.state, s.local, s.remote));
+                    out.push(format!(
+                        "{:<5} {:<12} {:<28} → {}",
+                        s.proto, s.state, s.local, s.remote
+                    ));
                 }
             }
             DetailTab::Modules => {
                 let m = proc.mapped_files(p.pid);
                 if denied(&m) {
-                    out.push("no mappings visible (run with sudo for other users' processes)".into());
+                    out.push(
+                        "no mappings visible (run with sudo for other users' processes)".into(),
+                    );
                 }
                 out.extend(m);
             }
@@ -358,9 +431,17 @@ impl App {
                 for v in env {
                     // Mask likely secrets.
                     let lower = v.to_lowercase();
-                    let secret = ["token", "secret", "password", "passwd", "api_key", "apikey", "credential"]
-                        .iter()
-                        .any(|k| lower.split('=').next().unwrap_or("").contains(k));
+                    let secret = [
+                        "token",
+                        "secret",
+                        "password",
+                        "passwd",
+                        "api_key",
+                        "apikey",
+                        "credential",
+                    ]
+                    .iter()
+                    .any(|k| lower.split('=').next().unwrap_or("").contains(k));
                     if secret {
                         let k = v.split('=').next().unwrap_or("");
                         out.push(format!("{k}=••••••"));
@@ -372,7 +453,13 @@ impl App {
             DetailTab::Ancestry => {
                 out.push(format!("{} [{}] {}", p.comm, p.pid, p.exe));
                 for (i, a) in proc.ancestors(p.pid, 32).iter().enumerate() {
-                    out.push(format!("{}└─ {} [{}] {}", "  ".repeat(i), a.comm, a.pid, proc.exe(a.pid)));
+                    out.push(format!(
+                        "{}└─ {} [{}] {}",
+                        "  ".repeat(i),
+                        a.comm,
+                        a.pid,
+                        proc.exe(a.pid)
+                    ));
                 }
             }
         }

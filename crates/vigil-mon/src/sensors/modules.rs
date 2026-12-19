@@ -24,7 +24,11 @@ pub fn diff(old: &BTreeSet<String>, new: &BTreeSet<String>) -> Vec<Event> {
 pub fn run(ctx: Ctx, every: Duration) {
     let proc = Proc::default();
     let mut cur: BTreeSet<String> = proc.modules().into_iter().collect();
-    ctx.status("modules", Severity::Info, format!("module sensor: {} modules loaded at start", cur.len()));
+    ctx.status(
+        "modules",
+        Severity::Info,
+        format!("module sensor: {} modules loaded at start", cur.len()),
+    );
     while !ctx.stopped() {
         std::thread::sleep(every);
         let now: BTreeSet<String> = proc.modules().into_iter().collect();

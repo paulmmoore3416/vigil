@@ -97,7 +97,11 @@ impl Default for LapsConfig {
 }
 
 #[derive(Parser, Debug)]
-#[command(name = "vigil-laps", version, about = "LAPS for Linux: rotate, escrow (age-encrypted) and audit local account passwords")]
+#[command(
+    name = "vigil-laps",
+    version,
+    about = "LAPS for Linux: rotate, escrow (age-encrypted) and audit local account passwords"
+)]
 struct Cli {
     #[arg(short, long, global = true, env = "VIGIL_LAPS_CONFIG")]
     config: Option<PathBuf>,
@@ -145,7 +149,10 @@ enum Cmd {
 }
 
 fn parse_dur(s: &str) -> Result<CDuration> {
-    let (n, u) = s.split_at(s.find(|c: char| !c.is_ascii_digit()).context("use e.g. 30m, 4h, 2d")?);
+    let (n, u) = s.split_at(
+        s.find(|c: char| !c.is_ascii_digit())
+            .context("use e.g. 30m, 4h, 2d")?,
+    );
     let n: i64 = n.parse()?;
     Ok(match u {
         "m" => CDuration::minutes(n),
@@ -164,7 +171,8 @@ impl Audit {
     fn open(cfg: &LapsConfig) -> Self {
         Audit {
             events: JsonlWriter::open(&cfg.events, 10 * 1024 * 1024, 3, 0o640).ok(),
-            alerts: AlertSink::open(&cfg.alerts, "vigil-laps", std::time::Duration::from_secs(1)).ok(),
+            alerts: AlertSink::open(&cfg.alerts, "vigil-laps", std::time::Duration::from_secs(1))
+                .ok(),
         }
     }
     fn log(&mut self, sev: Severity, title: &str, msg: &str) {
@@ -189,13 +197,20 @@ fn refuse(a: &Account) -> Option<String> {
     }
     match a.target {
         Target::Local => {
-            let Some(uid) = vigil_core::users::uid(&a.name) else { return Some(format!("no local user '{}'", a.name)) };
+            let Some(uid) = vigil_core::users::uid(&a.name) else {
+                return Some(format!("no local user '{}'", a.name));
+            };
             if uid >= 1000 && !a.allow_human {
-                return Some(format!("uid {uid} is a human account; set allow_human = true to rotate it"));
+                return Some(format!(
+                    "uid {uid} is a human account; set allow_human = true to rotate it"
+                ));
             }
             let invoker = std::env::var("SUDO_USER").ok();
             if invoker.as_deref() == Some(a.name.as_str()) {
-                return Some("refusing to rotate the password of the user running sudo (lock-out risk)".into());
+                return Some(
+                    "refusing to rotate the password of the user running sudo (lock-out risk)"
+                        .into(),
+                );
             }
             None
         }
@@ -211,8 +226,16 @@ fn refuse(a: &Account) -> Option<String> {
 
 fn apply(a: &Account, password: &str) -> Result<()> {
     let (argv, input) = match a.target {
-        Target::Local => (vec!["chpasswd".to_string()], format!("{}:{}\n", a.name, password)),
-        Target::Command => (a.command.clone(), a.stdin_format.replace("{password}", password).replace("{account}", &a.name)),
+        Target::Local => (
+            vec!["chpasswd".to_string()],
+            format!("{}:{}\n", a.name, password),
+        ),
+        Target::Command => (
+            a.command.clone(),
+            a.stdin_format
+                .replace("{password}", password)
+                .replace("{account}", &a.name),
+        ),
     };
     let mut child = Command::new(&argv[0])
         .args(&argv[1..])
@@ -221,23 +244,36 @@ fn apply(a: &Account, password: &str) -> Result<()> {
         .stderr(Stdio::piped())
         .spawn()
         .with_context(|| format!("running {}", argv[0]))?;
-    child.stdin.take().context("stdin")?.write_all(input.as_bytes())?;
+    child
+        .stdin
+        .take()
+        .context("stdin")?
+        .write_all(input.as_bytes())?;
     let out = child.wait_with_output()?;
     if !out.status.success() {
-        bail!("{} failed ({}): {}", argv[0], out.status, String::from_utf8_lossy(&out.stderr).trim());
+        bail!(
+            "{} failed ({}): {}",
+            argv[0],
+            out.status,
+            String::from_utf8_lossy(&out.stderr).trim()
+        );
     }
     Ok(())
 }
 
 fn due(cfg: &LapsConfig, a: &Account, st: Option<&vault::AccountState>) -> Option<String> {
     let now = Local::now();
-    let Some(st) = st else { return Some("never rotated".into()) };
+    let Some(st) = st else {
+        return Some("never rotated".into());
+    };
     if let Some(t) = st.rotate_after {
         if now >= t {
             return Some("post-retrieval rotation".into());
         }
     }
-    let Some(cur) = st.current() else { return Some("no successful rotation yet".into()) };
+    let Some(cur) = st.current() else {
+        return Some("no successful rotation yet".into());
+    };
     let max = CDuration::days(a.max_age_days.unwrap_or(cfg.max_age_days));
     if now - cur.ts >= max {
         return Some(format!("older than {} days", max.num_days()));
@@ -246,9 +282,15 @@ fn due(cfg: &LapsConfig, a: &Account, st: Option<&vault::AccountState>) -> Optio
 }
 
 fn main() -> Result<()> {
-    tracing_subscriber::fmt().with_writer(std::io::stderr).init();
+    tracing_subscriber::fmt()
+        .with_writer(std::io::stderr)
+        .init();
+    vigil_core::assets::maybe_generate(<Cli as clap::CommandFactory>::command());
     let cli = Cli::parse();
-    let path = cli.config.clone().unwrap_or_else(|| vigil_core::config::etc_dir().join("laps.toml"));
+    let path = cli
+        .config
+        .clone()
+        .unwrap_or_else(|| vigil_core::config::etc_dir().join("laps.toml"));
     let cfg: LapsConfig = vigil_core::config::load_or_default(&path)?;
     match cli.cmd {
         Cmd::PrintConfig => {
@@ -261,21 +303,43 @@ fn main() -> Result<()> {
             }
             let id = age::x25519::Identity::generate();
             let pubkey = id.to_public().to_string();
-            let mut f = std::fs::OpenOptions::new().write(true).create_new(true).mode(0o600).open(&out)?;
-            writeln!(f, "# vigil-laps identity created {}\n# public key: {pubkey}\n{}", Local::now().to_rfc3339(), id.to_string().expose_secret())?;
-            println!("identity written to {} (keep it offline, e.g. on your USB key)", out.display());
+            let mut f = std::fs::OpenOptions::new()
+                .write(true)
+                .create_new(true)
+                .mode(0o600)
+                .open(&out)?;
+            writeln!(
+                f,
+                "# vigil-laps identity created {}\n# public key: {pubkey}\n{}",
+                Local::now().to_rfc3339(),
+                id.to_string().expose_secret()
+            )?;
+            println!(
+                "identity written to {} (keep it offline, e.g. on your USB key)",
+                out.display()
+            );
             println!("public key (put in /etc/vigil/laps.toml):\n  recipients = [\"{pubkey}\"]");
             Ok(())
         }
         Cmd::Check => {
-            println!("config     {} ({})", path.display(), if path.exists() { "found" } else { "defaults" });
+            println!(
+                "config     {} ({})",
+                path.display(),
+                if path.exists() { "found" } else { "defaults" }
+            );
             match vault::parse_recipients(&cfg.recipients) {
                 Ok(r) => println!("recipients {} valid", r.len()),
                 Err(e) => println!("recipients ERROR: {e}"),
             }
             println!("store      {}", cfg.store.display());
             for a in &cfg.accounts {
-                let state = if !a.enabled { "disabled".to_string() } else { refuse(a).map(|r| format!("REFUSED – {r}")).unwrap_or_else(|| "ok".into()) };
+                let state = if !a.enabled {
+                    "disabled".to_string()
+                } else {
+                    refuse(a)
+                        .map(|r| format!("REFUSED – {r}"))
+                        .unwrap_or_else(|| "ok".into())
+                };
                 println!("account    {:<16} {:?} {state}", a.name, a.target);
             }
             if cfg.accounts.is_empty() {
@@ -288,27 +352,49 @@ fn main() -> Result<()> {
             let idx = v.index()?;
             for a in &cfg.accounts {
                 let st = idx.accounts.get(&a.name);
-                let cur = st.and_then(|s| s.current()).map(|c| c.ts.format("%F %R").to_string()).unwrap_or_else(|| "never".into());
-                let retrieved = st.and_then(|s| s.last_retrieved).map(|t| t.format("%F %R").to_string()).unwrap_or_else(|| "-".into());
+                let cur = st
+                    .and_then(|s| s.current())
+                    .map(|c| c.ts.format("%F %R").to_string())
+                    .unwrap_or_else(|| "never".into());
+                let retrieved = st
+                    .and_then(|s| s.last_retrieved)
+                    .map(|t| t.format("%F %R").to_string())
+                    .unwrap_or_else(|| "-".into());
                 let d = due(&cfg, a, st).unwrap_or_else(|| "not due".into());
-                println!("{:<16} rotated {cur:<17} retrieved {retrieved:<17} {d}{}", a.name, if a.enabled { "" } else { " (disabled)" });
+                println!(
+                    "{:<16} rotated {cur:<17} retrieved {retrieved:<17} {d}{}",
+                    a.name,
+                    if a.enabled { "" } else { " (disabled)" }
+                );
             }
             Ok(())
         }
-        Cmd::Rotate { accounts, due_only, dry_run } => {
+        Cmd::Rotate {
+            accounts,
+            due_only,
+            dry_run,
+        } => {
             let recipients = vault::parse_recipients(&cfg.recipients)?;
             let v = Vault::open(&cfg.store)?;
             let mut idx = v.index()?;
             let mut audit = Audit::open(&cfg);
             let mut failures = 0;
-            for a in cfg.accounts.iter().filter(|a| a.enabled && (accounts.is_empty() || accounts.contains(&a.name))) {
+            for a in cfg
+                .accounts
+                .iter()
+                .filter(|a| a.enabled && (accounts.is_empty() || accounts.contains(&a.name)))
+            {
                 let reason = due(&cfg, a, idx.accounts.get(&a.name));
                 if due_only && reason.is_none() {
                     continue;
                 }
                 if let Some(r) = refuse(a) {
                     println!("{:<16} SKIPPED: {r}", a.name);
-                    audit.log(Severity::Medium, "Password rotation refused", &format!("{}: {r}", a.name));
+                    audit.log(
+                        Severity::Medium,
+                        "Password rotation refused",
+                        &format!("{}: {r}", a.name),
+                    );
                     failures += 1;
                     continue;
                 }
@@ -317,12 +403,23 @@ fn main() -> Result<()> {
                     println!("{:<16} would rotate ({why})", a.name);
                     continue;
                 }
-                let (pw, bits) = gen::generate(a.style.unwrap_or(cfg.style), a.length.unwrap_or(cfg.length));
-                let secret = Secret { account: a.name.clone(), password: pw, set_at: Local::now(), host: vigil_core::hostname() };
+                let (pw, bits) =
+                    gen::generate(a.style.unwrap_or(cfg.style), a.length.unwrap_or(cfg.length));
+                let secret = Secret {
+                    account: a.name.clone(),
+                    password: pw,
+                    set_at: Local::now(),
+                    host: vigil_core::hostname(),
+                };
                 // 1. escrow first — never apply a password we have not stored.
                 let file = v.escrow(&secret, &recipients)?;
                 let st = idx.accounts.entry(a.name.clone()).or_default();
-                st.versions.push(Version { ts: secret.set_at, file: file.clone(), applied: false, error: None });
+                st.versions.push(Version {
+                    ts: secret.set_at,
+                    file: file.clone(),
+                    applied: false,
+                    error: None,
+                });
                 v.save_index(&idx)?;
                 // 2. apply
                 let res = apply(a, &secret.password);
@@ -333,13 +430,24 @@ fn main() -> Result<()> {
                         last.applied = true;
                         st.rotate_after = None;
                         println!("{:<16} rotated ({why}, {bits:.0} bits)", a.name);
-                        audit.log(Severity::Info, "Password rotated", &format!("{} ({why})", a.name));
+                        audit.log(
+                            Severity::Info,
+                            "Password rotated",
+                            &format!("{} ({why})", a.name),
+                        );
                     }
                     Err(e) => {
                         last.error = Some(format!("{e:#}"));
                         failures += 1;
-                        println!("{:<16} FAILED: {e:#} (previous password still valid)", a.name);
-                        audit.log(Severity::Medium, "Password rotation failed", &format!("{}: {e:#}", a.name));
+                        println!(
+                            "{:<16} FAILED: {e:#} (previous password still valid)",
+                            a.name
+                        );
+                        audit.log(
+                            Severity::Medium,
+                            "Password rotation failed",
+                            &format!("{}: {e:#}", a.name),
+                        );
                     }
                 }
                 // keep the last 12 versions in the index (files stay for forensics)
@@ -354,12 +462,24 @@ fn main() -> Result<()> {
             }
             Ok(())
         }
-        Cmd::Show { account, identity, version, rotate_after } => {
+        Cmd::Show {
+            account,
+            identity,
+            version,
+            rotate_after,
+        } => {
             let v = Vault::open(&cfg.store)?;
             let mut idx = v.index()?;
-            let st = idx.accounts.get_mut(&account).with_context(|| format!("no escrowed password for '{account}'"))?;
+            let st = idx
+                .accounts
+                .get_mut(&account)
+                .with_context(|| format!("no escrowed password for '{account}'"))?;
             let applied: Vec<&Version> = st.versions.iter().filter(|x| x.applied).collect();
-            let ver = applied.iter().rev().nth(version).with_context(|| format!("only {} applied versions", applied.len()))?;
+            let ver = applied
+                .iter()
+                .rev()
+                .nth(version)
+                .with_context(|| format!("only {} applied versions", applied.len()))?;
             let ids = vault::read_identities(&identity)?;
             let s = v.reveal(&ver.file, &ids)?;
             st.last_retrieved = Some(Local::now());
@@ -370,8 +490,14 @@ fn main() -> Result<()> {
                 note = format!(" — will rotate after {}", when.format("%F %R"));
             }
             v.save_index(&idx)?;
-            let who = std::env::var("SUDO_USER").unwrap_or_else(|_| vigil_core::users::name(unsafe { libc::getuid() }).unwrap_or_default());
-            Audit::open(&cfg).log(Severity::Medium, "Escrowed password retrieved", &format!("{account} (version {version}) by {who}{note}"));
+            let who = std::env::var("SUDO_USER").unwrap_or_else(|_| {
+                vigil_core::users::name(unsafe { libc::getuid() }).unwrap_or_default()
+            });
+            Audit::open(&cfg).log(
+                Severity::Medium,
+                "Escrowed password retrieved",
+                &format!("{account} (version {version}) by {who}{note}"),
+            );
             eprintln!("{account} — set {}{note}", s.set_at.format("%F %R"));
             println!("{}", s.password);
             Ok(())
@@ -386,14 +512,28 @@ mod tests {
     use super::*;
 
     fn acct(name: &str, target: Target) -> Account {
-        Account { name: name.into(), target, command: vec![], stdin_format: stdin_fmt(), max_age_days: None, style: None, length: None, enabled: true, allow_human: false }
+        Account {
+            name: name.into(),
+            target,
+            command: vec![],
+            stdin_format: stdin_fmt(),
+            max_age_days: None,
+            style: None,
+            length: None,
+            enabled: true,
+            allow_human: false,
+        }
     }
 
     #[test]
     fn safety_refusals() {
-        assert!(refuse(&acct("no-such-user-xyz", Target::Local)).unwrap().contains("no local user"));
+        assert!(refuse(&acct("no-such-user-xyz", Target::Local))
+            .unwrap()
+            .contains("no local user"));
         assert!(refuse(&acct("bad:name", Target::Local)).is_some());
-        assert!(refuse(&acct("x", Target::Command)).unwrap().contains("command"));
+        assert!(refuse(&acct("x", Target::Command))
+            .unwrap()
+            .contains("command"));
         let me = vigil_core::users::name(unsafe { libc::getuid() }).unwrap();
         if unsafe { libc::getuid() } >= 1000 {
             assert!(refuse(&acct(&me, Target::Local)).unwrap().contains("human"));
@@ -420,7 +560,12 @@ mod tests {
         let a = acct("root", Target::Local);
         assert!(due(&cfg, &a, None).is_some());
         let mut st = vault::AccountState::default();
-        st.versions.push(Version { ts: Local::now(), file: "f".into(), applied: true, error: None });
+        st.versions.push(Version {
+            ts: Local::now(),
+            file: "f".into(),
+            applied: true,
+            error: None,
+        });
         assert!(due(&cfg, &a, Some(&st)).is_none());
         st.rotate_after = Some(Local::now() - CDuration::minutes(1));
         assert_eq!(due(&cfg, &a, Some(&st)).unwrap(), "post-retrieval rotation");

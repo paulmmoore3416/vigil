@@ -23,6 +23,7 @@ use vigil_core::event::{Event, ProcessInfo, Severity};
 
 /// A raw observation from a sensor.
 #[derive(Debug)]
+#[allow(clippy::large_enum_variant)] // Ready(Event) is the common case; boxing it would cost an allocation per event
 pub enum Raw {
     /// execve completed. `info` is captured as early as possible (the process may be gone later).
     Exec { pid: i32, info: Option<ProcessInfo> },
@@ -35,7 +36,11 @@ pub enum Raw {
     /// Fully formed event from net / file / module sensors.
     Ready(Event),
     /// Sensor lifecycle / health message.
-    Status { sensor: &'static str, sev: Severity, msg: String },
+    Status {
+        sensor: &'static str,
+        sev: Severity,
+        msg: String,
+    },
 }
 
 /// Shared context handed to every sensor thread.

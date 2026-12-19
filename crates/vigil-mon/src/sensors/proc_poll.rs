@@ -27,7 +27,11 @@ pub fn diff(proc: &Proc, seen: &mut Seen) -> (Vec<i32>, Vec<i32>) {
             _ => {}
         }
     }
-    let exits: Vec<i32> = seen.keys().filter(|k| !now.contains_key(k)).map(|k| k.0).collect();
+    let exits: Vec<i32> = seen
+        .keys()
+        .filter(|k| !now.contains_key(k))
+        .map(|k| k.0)
+        .collect();
     *seen = now;
     execs.sort_unstable();
     (execs, exits)
@@ -40,7 +44,10 @@ pub fn run(ctx: Ctx, interval: Duration, emit_exit: bool) {
     ctx.status(
         "process",
         Severity::Low,
-        format!("process sensor: polling /proc every {} ms (degraded: run as root for netlink)", interval.as_millis()),
+        format!(
+            "process sensor: polling /proc every {} ms (degraded: run as root for netlink)",
+            interval.as_millis()
+        ),
     );
     while !ctx.stopped() {
         std::thread::sleep(interval);
@@ -50,10 +57,16 @@ pub fn run(ctx: Ctx, interval: Duration, emit_exit: bool) {
             if proc.stat(pid).is_some_and(|s| s.ppid == 2 || pid == 2) {
                 continue;
             }
-            ctx.send(Raw::Exec { pid, info: proc.process_info(pid) });
+            ctx.send(Raw::Exec {
+                pid,
+                info: proc.process_info(pid),
+            });
         }
         for pid in exits {
-            ctx.send(Raw::Exit { pid, code: if emit_exit { 0 } else { i32::MIN } });
+            ctx.send(Raw::Exit {
+                pid,
+                code: if emit_exit { 0 } else { i32::MIN },
+            });
         }
     }
 }
@@ -66,7 +79,10 @@ mod tests {
         let p = Proc::default();
         let mut seen = Seen::new();
         diff(&p, &mut seen);
-        let mut child = std::process::Command::new("sleep").arg("2").spawn().unwrap();
+        let mut child = std::process::Command::new("sleep")
+            .arg("2")
+            .spawn()
+            .unwrap();
         std::thread::sleep(Duration::from_millis(100));
         let (execs, _) = diff(&p, &mut seen);
         assert!(execs.contains(&(child.id() as i32)), "{execs:?}");

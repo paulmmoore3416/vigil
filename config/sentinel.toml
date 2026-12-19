@@ -1,0 +1,75 @@
+# /etc/vigil/sentinel.toml — vigil-sentinel configuration (defaults shown; every key is optional).
+# Reference: docs/reference/configuration.md · Integrations: docs/guides/integrations.md
+
+db = "/var/lib/vigil/sentinel.db"
+listen = "127.0.0.1:47190"
+retention_days = 30
+rules = ["/etc/vigil/sentinel.d"]
+poll_ms = 1000
+store_exclude_kinds = ["process_exit"]
+alert_min_severity = "medium"
+alerts = "/var/log/vigil/alerts.jsonl"
+
+[[source]]
+name = "vigil-mon"
+format = "vigil"
+path = "/var/log/vigil/events.jsonl"
+from_start = true
+enabled = true
+
+[[source]]
+name = "vigil-guard"
+format = "vigil"
+path = "/var/log/vigil/guard.jsonl"
+from_start = true
+enabled = true
+
+[[source]]
+name = "netguard"
+format = "netguard"
+path = "/var/log/netguard/alerts.log"
+from_start = true
+enabled = true
+
+[[source]]
+name = "suricata-eve"
+format = "eve"
+path = "/home/YOUR_USER/security/suricata/log/eve.json"
+from_start = false
+enabled = false
+
+# ---------------------------------------------------------------------------
+# Integrations (all off by default)
+# ---------------------------------------------------------------------------
+
+# Push notifications for new incidents. format = ntfy | discord | slack | json
+# [[integrations.webhook]]
+# name = "phone"
+# url = "https://ntfy.sh/your-secret-topic"
+# format = "ntfy"
+# min_severity = "high"
+# rules = []                       # empty = every rule
+# headers = { Authorization = "Bearer tk_xxx" }
+
+# [[integrations.webhook]]
+# name = "discord"
+# url = "https://discord.com/api/webhooks/…"
+# format = "discord"
+# min_severity = "medium"
+
+# Forward incidents (and records ≥ records_min_severity) to an external SIEM.
+# [integrations.syslog]
+# target = "udp://192.0.2.10:514"  # or tcp://host:6514 (RFC 6587 octet framing)
+# format = "rfc5424"               # or "cef" (ArcSight Common Event Format)
+# records_min_severity = "high"
+
+# Active response: ban the remote IP of qualifying incidents in CrowdSec.
+# Private, loopback and CGNAT (Tailscale) addresses are never banned.
+[integrations.crowdsec]
+enabled = false
+dry_run = true                     # log "would ban" only; set false to enforce
+min_severity = "medium"
+rules = ["VS-1004", "VS-1006", "VS-1011"]
+duration = "4h"
+command = ["cscli", "decisions", "add"]   # Docker: ["docker", "exec", "crowdsec", "cscli", "decisions", "add"]
+allowlist = []                     # e.g. ["203.0.113.0/24"]

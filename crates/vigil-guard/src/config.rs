@@ -49,7 +49,10 @@ impl Default for GuardConfig {
     fn default() -> Self {
         GuardConfig {
             mode: Mode::Audit,
-            filesystems: ["/", "/home", "/tmp", "/dev/shm", "/var/tmp"].iter().map(PathBuf::from).collect(),
+            filesystems: ["/", "/home", "/tmp", "/dev/shm", "/var/tmp"]
+                .iter()
+                .map(PathBuf::from)
+                .collect(),
             rules: vec![paths::etc_dir().join("guard.d")],
             never_deny_root: true,
             always_allow: vec![

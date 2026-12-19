@@ -1,0 +1,70 @@
+# /etc/vigil/mon.toml — vigil-mon configuration (defaults shown; every key is optional).
+# Reference: docs/reference/configuration.md
+
+rules = ["/etc/vigil/rules.d"]
+stdout = false
+
+[output]
+events = "/var/log/vigil/events.jsonl"
+alerts = "/var/log/vigil/alerts.jsonl"
+max_mb = 100
+keep = 5
+alert_dedup_secs = 600
+min_alert_severity = "low"
+
+[process]
+enabled = true
+backend = "auto"
+poll_ms = 250
+emit_exit = true
+hash = true
+
+[network]
+enabled = true
+poll_ms = 1000
+conntrack = true
+conntrack_protocols = ["tcp"]
+ignore_loopback = true
+emit_listen = true
+
+[file]
+enabled = true
+fanotify = true
+max_watches = 8192
+watch = [
+    "/etc/**",
+    "/root/.ssh/**",
+    "/home/*/.ssh/**",
+    "/root/.bashrc",
+    "/home/*/.bashrc",
+    "/home/*/.zshrc",
+    "/home/*/.profile",
+    "/home/*/.bash_profile",
+    "/home/*/.bash_history",
+    "/home/*/.config/autostart/**",
+    "/home/*/.config/systemd/user/**",
+    "/home/*/.local/bin/*",
+    "/usr/local/bin/*",
+    "/usr/local/sbin/*",
+    "/var/spool/cron/**",
+    "/usr/lib/systemd/system/*",
+]
+ignore = [
+    "/etc/**/*.swp",
+    "/etc/**/*~",
+    "/etc/**/.#*",
+    "/etc/pacman.d/gnupg/**",
+    "/etc/ld.so.cache",
+    "/etc/resolv.conf",
+    "/etc/mtab",
+    "/etc/adjtime",
+    "/etc/cups/**",
+    "/etc/NetworkManager/system-connections/**",
+    "/etc/.updated",
+    "/etc/.pwd.lock",
+    "/etc/pihole/**",
+]
+
+[modules]
+enabled = true
+poll_secs = 5

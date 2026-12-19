@@ -113,7 +113,7 @@
 
   <section id="view-hunt" class="hidden">
     <form class="searchbar" id="hunt-form">
-      <input type="text" id="q" placeholder='e.g.  severity>=medium since:24h   ·   comm:bash dir:outbound   ·   source:suricata ip:192.168.1.20' autocomplete="off" spellcheck="false">
+      <input type="text" id="q" placeholder='e.g.  severity>=medium since:24h   ·   comm:bash dir:outbound   ·   source:suricata ip:192.0.2.10' autocomplete="off" spellcheck="false">
       <button class="btn" type="submit">Search</button>
     </form>
     <div class="chips" id="examples"></div>
@@ -173,7 +173,8 @@ function show(view) {
   current = view;
   document.querySelectorAll("#tabs button").forEach(b => b.classList.toggle("active", b.dataset.view === view));
   document.querySelectorAll("main > section").forEach(s => s.classList.toggle("hidden", s.id !== "view-" + view));
-  location.hash = view;
+  const q = $("#q").value;
+  history.replaceState(null, "", "#" + (view === "hunt" && q ? "hunt?q=" + encodeURIComponent(q) : view));
   refresh();
 }
 document.querySelectorAll("#tabs button").forEach(b => b.onclick = () => show(b.dataset.view));
@@ -255,7 +256,9 @@ $("#next").onclick = () => { offset += PAGE; loadHunt(); };
 async function loadHunt() {
   $("#hunt-err").textContent = "";
   try {
-    const j = await api("/api/search?" + new URLSearchParams({q: $("#q").value, limit: PAGE, offset}));
+    const q = $("#q").value;
+    history.replaceState(null, "", "#hunt" + (q ? "?q=" + encodeURIComponent(q) : ""));
+    const j = await api("/api/search?" + new URLSearchParams({q, limit: PAGE, offset}));
     recordRows($("#hunt-table"), j.records);
     $("#page-info").textContent = j.count ? `${offset + 1}–${offset + j.records.length} of ${j.count.toLocaleString()}` : "no matches";
     $("#prev").disabled = offset === 0; $("#next").disabled = offset + PAGE >= j.count;
@@ -319,7 +322,16 @@ async function refresh() {
     if (current === "rules") await loadRules();
   } catch (e) { console.error(e); }
 }
-show((location.hash || "#overview").slice(1));
+// Deep links: #overview · #incidents · #incident/42 · #hunt?q=severity>=high · #rules · #health
+function route() {
+  const h = decodeURIComponent((location.hash || "#overview").slice(1));
+  const inc = h.match(/^incidents?\/(\d+)$/);
+  if (inc) { show("incidents"); showIncident(+inc[1]); return; }
+  if (h.startsWith("hunt?q=")) { $("#q").value = h.slice(7); offset = 0; show("hunt"); return; }
+  show(["overview", "incidents", "hunt", "rules", "health"].includes(h) ? h : "overview");
+}
+window.addEventListener("hashchange", () => { if (!location.hash.startsWith("#" + current) || /^#incidents?\//.test(location.hash)) route(); });
+route();
 setInterval(() => { if (!$("#drawer").classList.contains("open") && current !== "hunt") refresh(); }, 15000);
 </script>
 </body>

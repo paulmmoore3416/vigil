@@ -57,7 +57,9 @@ pub fn expand(pattern: &str) -> Vec<(PathBuf, bool)> {
         }
         let mut next = Vec::new();
         if has_wild(comp) {
-            let Ok(g) = GlobBuilder::new(comp).literal_separator(true).build() else { return out };
+            let Ok(g) = GlobBuilder::new(comp).literal_separator(true).build() else {
+                return out;
+            };
             let m = g.compile_matcher();
             for d in &cur {
                 if let Ok(rd) = std::fs::read_dir(d) {
@@ -69,7 +71,11 @@ pub fn expand(pattern: &str) -> Vec<(PathBuf, bool)> {
                 }
             }
         } else {
-            next = cur.iter().map(|d| d.join(comp)).filter(|p| p.is_dir()).collect();
+            next = cur
+                .iter()
+                .map(|d| d.join(comp))
+                .filter(|p| p.is_dir())
+                .collect();
         }
         cur = next;
         if cur.is_empty() {
@@ -95,7 +101,14 @@ impl Inotify {
         if fd < 0 {
             return Err(std::io::Error::last_os_error());
         }
-        Ok(Inotify { fd, wd: HashMap::new(), paths: HashSet::new(), mask, max, full: false })
+        Ok(Inotify {
+            fd,
+            wd: HashMap::new(),
+            paths: HashSet::new(),
+            mask,
+            max,
+            full: false,
+        })
     }
 
     fn add(&mut self, dir: &Path, recursive: bool, depth: usize) {
@@ -104,9 +117,17 @@ impl Inotify {
             return;
         }
         if !self.paths.contains(dir) {
-            let Ok(c) = CString::new(dir.as_os_str().as_bytes()) else { return };
+            let Ok(c) = CString::new(dir.as_os_str().as_bytes()) else {
+                return;
+            };
             // SAFETY: c is a valid NUL-terminated path.
-            let wd = unsafe { libc::inotify_add_watch(self.fd, c.as_ptr(), self.mask | libc::IN_ONLYDIR | libc::IN_DONT_FOLLOW) };
+            let wd = unsafe {
+                libc::inotify_add_watch(
+                    self.fd,
+                    c.as_ptr(),
+                    self.mask | libc::IN_ONLYDIR | libc::IN_DONT_FOLLOW,
+                )
+            };
             if wd < 0 {
                 return;
             }
@@ -134,13 +155,24 @@ impl Drop for Inotify {
 
 fn file_event(kind: EventKind, path: String, target: Option<String>, pid: Option<i32>) -> Event {
     let mut e = Event::new("vigil-mon", kind);
-    e.file = Some(FileInfo { path, target, sha256: None });
-    e.process = pid.map(|pid| ProcessInfo { pid, ..Default::default() });
+    e.file = Some(FileInfo {
+        path,
+        target,
+        sha256: None,
+    });
+    e.process = pid.map(|pid| ProcessInfo {
+        pid,
+        ..Default::default()
+    });
     e
 }
 
 fn wait_readable(fd: i32, ms: i32) -> bool {
-    let mut p = libc::pollfd { fd, events: libc::POLLIN, revents: 0 };
+    let mut p = libc::pollfd {
+        fd,
+        events: libc::POLLIN,
+        revents: 0,
+    };
     // SAFETY: p is a valid pollfd array of length 1.
     unsafe { libc::poll(&mut p, 1, ms) > 0 }
 }
@@ -148,7 +180,13 @@ fn wait_readable(fd: i32, ms: i32) -> bool {
 pub fn run_inotify(ctx: Ctx, cfg: FileCfg, with_close_write: bool) {
     let watch = match globset(&cfg.watch) {
         Ok(g) => g,
-        Err(e) => return ctx.status("file", Severity::Medium, format!("bad file.watch glob: {e}")),
+        Err(e) => {
+            return ctx.status(
+                "file",
+                Severity::Medium,
+                format!("bad file.watch glob: {e}"),
+            )
+        }
     };
     let ignore = globset(&cfg.ignore).unwrap_or_else(|_| GlobSet::empty());
     let mut mask = libc::IN_CREATE | libc::IN_DELETE | libc::IN_MOVED_FROM | libc::IN_MOVED_TO;
@@ -157,7 +195,13 @@ pub fn run_inotify(ctx: Ctx, cfg: FileCfg, with_close_write: bool) {
     }
     let mut ino = match Inotify::new(mask, cfg.max_watches) {
         Ok(i) => i,
-        Err(e) => return ctx.status("file", Severity::Medium, format!("inotify unavailable: {e}")),
+        Err(e) => {
+            return ctx.status(
+                "file",
+                Severity::Medium,
+                format!("inotify unavailable: {e}"),
+            )
+        }
     };
     for p in &cfg.watch {
         for (d, rec) in expand(p) {
@@ -166,8 +210,20 @@ pub fn run_inotify(ctx: Ctx, cfg: FileCfg, with_close_write: bool) {
     }
     ctx.status(
         "file",
-        if ino.full { Severity::Low } else { Severity::Info },
-        format!("file sensor: inotify watching {} directories{}", ino.wd.len(), if ino.full { " (max_watches reached)" } else { "" }),
+        if ino.full {
+            Severity::Low
+        } else {
+            Severity::Info
+        },
+        format!(
+            "file sensor: inotify watching {} directories{}",
+            ino.wd.len(),
+            if ino.full {
+                " (max_watches reached)"
+            } else {
+                ""
+            }
+        ),
     );
     let mut buf = vec![0u8; 64 * 1024];
     let mut pending_move: HashMap<u32, String> = HashMap::new();
@@ -188,15 +244,19 @@ pub fn run_inotify(ctx: Ctx, cfg: FileCfg, with_close_write: bool) {
         let mut off = 0usize;
         while off + hdr <= n as usize {
             // SAFETY: the kernel guarantees a full inotify_event header at off; read unaligned.
-            let ev: libc::inotify_event = unsafe { std::ptr::read_unaligned(buf.as_ptr().add(off) as *const _) };
+            let ev: libc::inotify_event =
+                unsafe { std::ptr::read_unaligned(buf.as_ptr().add(off) as *const _) };
             let name_bytes = &buf[off + hdr..off + hdr + ev.len as usize];
-            let name = String::from_utf8_lossy(name_bytes.split(|b| *b == 0).next().unwrap_or(&[])).into_owned();
+            let name = String::from_utf8_lossy(name_bytes.split(|b| *b == 0).next().unwrap_or(&[]))
+                .into_owned();
             off += hdr + ev.len as usize;
             if ev.mask & libc::IN_Q_OVERFLOW != 0 {
                 ctx.status("file", Severity::Low, "inotify queue overflow: events lost");
                 continue;
             }
-            let Some((dir, rec)) = ino.wd.get(&ev.wd).cloned() else { continue };
+            let Some((dir, rec)) = ino.wd.get(&ev.wd).cloned() else {
+                continue;
+            };
             if ev.mask & libc::IN_IGNORED != 0 {
                 ino.wd.remove(&ev.wd);
                 ino.paths.remove(&dir);
@@ -217,8 +277,18 @@ pub fn run_inotify(ctx: Ctx, cfg: FileCfg, with_close_write: bool) {
             }
             if ev.mask & libc::IN_MOVED_TO != 0 {
                 match pending_move.remove(&ev.cookie) {
-                    Some(from) => ctx.send(Raw::Ready(file_event(EventKind::FileRename, from, Some(fs), None))),
-                    None if interesting => ctx.send(Raw::Ready(file_event(EventKind::FileCreate, fs, None, None))),
+                    Some(from) => ctx.send(Raw::Ready(file_event(
+                        EventKind::FileRename,
+                        from,
+                        Some(fs),
+                        None,
+                    ))),
+                    None if interesting => ctx.send(Raw::Ready(file_event(
+                        EventKind::FileCreate,
+                        fs,
+                        None,
+                        None,
+                    ))),
                     None => {}
                 }
                 continue;
@@ -252,21 +322,35 @@ pub fn start_fanotify(ctx: &Ctx, cfg: &FileCfg) -> Option<i32> {
     };
     if fd < 0 {
         let e = std::io::Error::last_os_error();
-        ctx.status("file", Severity::Low, format!("fanotify unavailable ({e}); file modifications will not name the process"));
+        ctx.status(
+            "file",
+            Severity::Low,
+            format!("fanotify unavailable ({e}); file modifications will not name the process"),
+        );
         return None;
     }
     let mut devs = HashSet::new();
     let mut marked = 0;
     for p in &cfg.watch {
         for (d, _) in expand(p) {
-            let Ok(md) = std::fs::metadata(&d) else { continue };
+            let Ok(md) = std::fs::metadata(&d) else {
+                continue;
+            };
             if !devs.insert(md.dev()) {
                 continue;
             }
-            let Ok(c) = CString::new(d.as_os_str().as_bytes()) else { continue };
+            let Ok(c) = CString::new(d.as_os_str().as_bytes()) else {
+                continue;
+            };
             // SAFETY: valid fd and NUL-terminated path.
             let rc = unsafe {
-                libc::fanotify_mark(fd, libc::FAN_MARK_ADD | libc::FAN_MARK_FILESYSTEM, libc::FAN_CLOSE_WRITE, libc::AT_FDCWD, c.as_ptr())
+                libc::fanotify_mark(
+                    fd,
+                    libc::FAN_MARK_ADD | libc::FAN_MARK_FILESYSTEM,
+                    libc::FAN_CLOSE_WRITE,
+                    libc::AT_FDCWD,
+                    c.as_ptr(),
+                )
             };
             if rc == 0 {
                 marked += 1;
@@ -276,7 +360,11 @@ pub fn start_fanotify(ctx: &Ctx, cfg: &FileCfg) -> Option<i32> {
     if marked == 0 {
         // SAFETY: fd is ours.
         unsafe { libc::close(fd) };
-        ctx.status("file", Severity::Low, "fanotify: could not mark any filesystem");
+        ctx.status(
+            "file",
+            Severity::Low,
+            "fanotify: could not mark any filesystem",
+        );
         return None;
     }
     Some(fd)
@@ -286,7 +374,11 @@ pub fn run_fanotify(ctx: Ctx, cfg: FileCfg, fd: i32) {
     let watch = globset(&cfg.watch).unwrap_or_else(|_| GlobSet::empty());
     let ignore = globset(&cfg.ignore).unwrap_or_else(|_| GlobSet::empty());
     let me = std::process::id() as i32;
-    ctx.status("file", Severity::Info, "file sensor: fanotify close-write tracking active (process attribution on)");
+    ctx.status(
+        "file",
+        Severity::Info,
+        "file sensor: fanotify close-write tracking active (process attribution on)",
+    );
     let meta = std::mem::size_of::<libc::fanotify_event_metadata>();
     let mut buf = vec![0u8; 64 * 1024];
     while !ctx.stopped() {
@@ -301,13 +393,18 @@ pub fn run_fanotify(ctx: Ctx, cfg: FileCfg, fd: i32) {
         let mut off = 0usize;
         while off + meta <= n as usize {
             // SAFETY: kernel writes whole fanotify_event_metadata records; read unaligned.
-            let m: libc::fanotify_event_metadata = unsafe { std::ptr::read_unaligned(buf.as_ptr().add(off) as *const _) };
+            let m: libc::fanotify_event_metadata =
+                unsafe { std::ptr::read_unaligned(buf.as_ptr().add(off) as *const _) };
             if m.event_len < meta as u32 {
                 break;
             }
             off += m.event_len as usize;
             if m.mask & libc::FAN_Q_OVERFLOW != 0 {
-                ctx.status("file", Severity::Low, "fanotify queue overflow: events lost");
+                ctx.status(
+                    "file",
+                    Severity::Low,
+                    "fanotify queue overflow: events lost",
+                );
                 continue;
             }
             if m.fd < 0 {
@@ -320,7 +417,12 @@ pub fn run_fanotify(ctx: Ctx, cfg: FileCfg, fd: i32) {
             if m.pid == me || !watch.is_match(&path) || ignore.is_match(&path) {
                 continue;
             }
-            ctx.send(Raw::Ready(file_event(EventKind::FileModify, path.to_string_lossy().into_owned(), None, Some(m.pid))));
+            ctx.send(Raw::Ready(file_event(
+                EventKind::FileModify,
+                path.to_string_lossy().into_owned(),
+                None,
+                Some(m.pid),
+            )));
         }
     }
     // SAFETY: fd is ours.
@@ -341,9 +443,21 @@ mod tests {
         let r = root.display();
         let mut got = expand(&format!("{r}/home/*/.ssh/authorized_keys"));
         got.sort();
-        assert_eq!(got, vec![(root.join("home/alice/.ssh"), false), (root.join("home/bob/.ssh"), false)]);
-        assert_eq!(expand(&format!("{r}/etc/**")), vec![(root.join("etc"), true)]);
-        assert_eq!(expand(&format!("{r}/etc/ld.so.preload")), vec![(root.join("etc"), false)]);
+        assert_eq!(
+            got,
+            vec![
+                (root.join("home/alice/.ssh"), false),
+                (root.join("home/bob/.ssh"), false)
+            ]
+        );
+        assert_eq!(
+            expand(&format!("{r}/etc/**")),
+            vec![(root.join("etc"), true)]
+        );
+        assert_eq!(
+            expand(&format!("{r}/etc/ld.so.preload")),
+            vec![(root.join("etc"), false)]
+        );
         assert!(expand(&format!("{r}/nope/*/x")).is_empty());
     }
 
@@ -362,8 +476,17 @@ mod tests {
         let d = tempfile::tempdir().unwrap();
         let dir = d.path().to_path_buf();
         let (tx, rx) = mpsc::sync_channel(100);
-        let ctx = Ctx { tx, stop: Arc::new(AtomicBool::new(false)), dropped: Arc::new(AtomicU64::new(0)) };
-        let cfg = FileCfg { watch: vec![format!("{}/**", dir.display())], ignore: vec!["**/*.swp".into()], fanotify: false, max_watches: 100 };
+        let ctx = Ctx {
+            tx,
+            stop: Arc::new(AtomicBool::new(false)),
+            dropped: Arc::new(AtomicU64::new(0)),
+        };
+        let cfg = FileCfg {
+            watch: vec![format!("{}/**", dir.display())],
+            ignore: vec!["**/*.swp".into()],
+            fanotify: false,
+            max_watches: 100,
+        };
         let c2 = ctx.clone();
         let h = std::thread::spawn(move || run_inotify(c2, cfg, true));
         // wait for status
@@ -385,7 +508,8 @@ mod tests {
                 _ => None,
             })
             .collect();
-        let has = |k: EventKind, suffix: &str| evs.iter().any(|(kk, p)| *kk == k && p.ends_with(suffix));
+        let has =
+            |k: EventKind, suffix: &str| evs.iter().any(|(kk, p)| *kk == k && p.ends_with(suffix));
         assert!(has(EventKind::FileCreate, "/a"), "{evs:?}");
         assert!(has(EventKind::FileModify, "/a"), "{evs:?}");
         assert!(has(EventKind::FileRename, "/a"), "{evs:?}");

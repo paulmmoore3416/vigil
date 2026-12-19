@@ -46,7 +46,12 @@ pub fn parse(format: Format, line: &str) -> Option<Record> {
 }
 
 impl Ingestor {
-    pub fn new(cfg: SentinelConfig, store: Store, engine: Engine, with_alerts: bool) -> Result<Self> {
+    pub fn new(
+        cfg: SentinelConfig,
+        store: Store,
+        engine: Engine,
+        with_alerts: bool,
+    ) -> Result<Self> {
         let mut tails = Vec::new();
         for s in cfg.sources.iter().filter(|s| s.enabled) {
             let key = s.path.display().to_string();
@@ -56,7 +61,11 @@ impl Ingestor {
             };
             tails.push((s.clone(), t));
         }
-        let alerts = if with_alerts { AlertSink::open(&cfg.alerts, "vigil-sentinel", Duration::from_secs(3600)).ok() } else { None };
+        let alerts = if with_alerts {
+            AlertSink::open(&cfg.alerts, "vigil-sentinel", Duration::from_secs(3600)).ok()
+        } else {
+            None
+        };
         Ok(Ingestor {
             store,
             engine,
@@ -77,7 +86,7 @@ impl Ingestor {
 
     /// Process one record: store → enrich → correlate.
     pub fn ingest(&mut self, mut r: Record) -> Result<Vec<Hit>> {
-        if self.cfg.store_exclude_kinds.iter().any(|k| *k == r.kind) {
+        if self.cfg.store_exclude_kinds.contains(&r.kind) {
             return Ok(Vec::new());
         }
         self.store.insert(&mut r)?;
@@ -116,12 +125,26 @@ impl Ingestor {
     }
 
     fn raise(&mut self, h: &Hit) -> Result<()> {
-        let (id, created) = self.store.upsert_incident(&h.rule_id, &h.title, h.severity, &h.entity, h.ts, &h.summary, &h.mitre, &h.evidence, h.suppress_ms)?;
+        let (id, created) = self.store.upsert_incident(
+            &h.rule_id,
+            &h.title,
+            h.severity,
+            &h.entity,
+            h.ts,
+            &h.summary,
+            &h.mitre,
+            &h.evidence,
+            h.suppress_ms,
+        )?;
         if created {
             self.stats.incidents_created += 1;
             if h.notify && h.severity >= self.cfg.alert_min_severity {
                 if let Some(a) = self.alerts.as_mut() {
-                    let detail = format!("incident #{id} [{}] {}", h.entity, vigil_core::event::truncate(&h.summary, 300));
+                    let detail = format!(
+                        "incident #{id} [{}] {}",
+                        h.entity,
+                        vigil_core::event::truncate(&h.summary, 300)
+                    );
                     let _ = a.emit(h.severity, &format!("{} {}", h.rule_id, h.title), &detail);
                 }
             }
@@ -193,7 +216,10 @@ impl Ingestor {
             self.last_prune = Instant::now();
             let n = self.store.prune(self.cfg.retention_days)?;
             if n > 0 {
-                tracing::info!("pruned {n} records older than {} days", self.cfg.retention_days);
+                tracing::info!(
+                    "pruned {n} records older than {} days",
+                    self.cfg.retention_days
+                );
             }
         }
         Ok(total)
@@ -211,11 +237,25 @@ mod tests {
         let d = tempfile::tempdir().unwrap();
         let ev_path = d.path().join("events.jsonl");
         let ng_path = d.path().join("alerts.log");
-        let mut cfg = SentinelConfig::default();
-        cfg.alerts = d.path().join("out-alerts.jsonl");
+        let mut cfg = SentinelConfig {
+            alerts: d.path().join("out-alerts.jsonl"),
+            ..Default::default()
+        };
         cfg.sources = vec![
-            Source { name: "mon".into(), format: Format::Vigil, path: ev_path.clone(), from_start: true, enabled: true },
-            Source { name: "ng".into(), format: Format::Netguard, path: ng_path.clone(), from_start: true, enabled: true },
+            Source {
+                name: "mon".into(),
+                format: Format::Vigil,
+                path: ev_path.clone(),
+                from_start: true,
+                enabled: true,
+            },
+            Source {
+                name: "ng".into(),
+                format: Format::Netguard,
+                path: ng_path.clone(),
+                from_start: true,
+                enabled: true,
+            },
         ];
         let engine = Engine::from_toml(
             r#"
@@ -234,13 +274,31 @@ severity = "high"
         let mut ing = Ingestor::new(cfg.clone(), store, engine, true).unwrap();
 
         let mut e = Event::new("vigil-mon", EventKind::NetConnect);
-        e.process = Some(ProcessInfo { pid: 77, comm: "curl".into(), exe: "/usr/bin/curl".into(), ..Default::default() });
-        e.net = Some(NetInfo { proto: "tcp".into(), src_ip: "192.168.1.20".into(), src_port: 40000, dst_ip: "203.0.113.5".into(), dst_port: 80, direction: "outbound".into(), inode: None });
+        e.process = Some(ProcessInfo {
+            pid: 77,
+            comm: "curl".into(),
+            exe: "/usr/bin/curl".into(),
+            ..Default::default()
+        });
+        e.net = Some(NetInfo {
+            proto: "tcp".into(),
+            src_ip: "192.168.1.20".into(),
+            src_port: 40000,
+            dst_ip: "203.0.113.5".into(),
+            dst_port: 80,
+            direction: "outbound".into(),
+            inode: None,
+        });
         // The IDS alert arrives FIRST, the connection event later: pending retry must join them.
         writeln!(std::fs::File::create(&ng_path).unwrap(), r#"{{"ts": "2026-12-18T19:09:22-0600", "sev": "medium", "source": "suricata", "title": "ET MALWARE test", "detail": "203.0.113.5:80 -> 192.168.1.20:40000 TCP on eth0 [x]"}}"#).unwrap();
         assert_eq!(ing.step(100).unwrap(), 1);
         assert_eq!(ing.stats.enriched, 0);
-        writeln!(std::fs::File::create(&ev_path).unwrap(), "{}", serde_json::to_string(&e).unwrap()).unwrap();
+        writeln!(
+            std::fs::File::create(&ev_path).unwrap(),
+            "{}",
+            serde_json::to_string(&e).unwrap()
+        )
+        .unwrap();
         ing.step(100).unwrap();
         assert_eq!(ing.stats.enriched, 1);
         let alert = &ing.store.search("source:suricata", 1, 0).unwrap()[0];
@@ -249,10 +307,16 @@ severity = "high"
         // Now the reverse order, which also fires the correlation immediately.
         let mut e2 = e.clone();
         e2.net.as_mut().unwrap().src_port = 40001;
-        let mut f = std::fs::OpenOptions::new().append(true).open(&ev_path).unwrap();
+        let mut f = std::fs::OpenOptions::new()
+            .append(true)
+            .open(&ev_path)
+            .unwrap();
         writeln!(f, "{}", serde_json::to_string(&e2).unwrap()).unwrap();
         ing.step(100).unwrap();
-        let mut g = std::fs::OpenOptions::new().append(true).open(&ng_path).unwrap();
+        let mut g = std::fs::OpenOptions::new()
+            .append(true)
+            .open(&ng_path)
+            .unwrap();
         writeln!(g, r#"{{"ts": "2026-12-18T19:09:25-0600", "sev": "medium", "source": "suricata", "title": "ET MALWARE test", "detail": "192.168.1.20:40001 -> 203.0.113.5:80 TCP on eth0 [x]"}}"#).unwrap();
         ing.step(100).unwrap();
         assert_eq!(ing.stats.enriched, 2);

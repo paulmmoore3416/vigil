@@ -108,7 +108,15 @@ pub struct Store {
 const COLS: &str = "id, ts, source, kind, severity, title, summary, host, pid, ppid, comm, exe, cmdline, user, parent_comm, proto, src_ip, src_port, dst_ip, dst_port, direction, path, domain, sha256, verdict, rule_ids, mitre, raw";
 
 fn row_to_record(r: &rusqlite::Row) -> rusqlite::Result<Record> {
-    let split = |s: Option<String>| s.map(|s| s.split(',').filter(|x| !x.is_empty()).map(str::to_string).collect()).unwrap_or_default();
+    let split = |s: Option<String>| {
+        s.map(|s| {
+            s.split(',')
+                .filter(|x| !x.is_empty())
+                .map(str::to_string)
+                .collect()
+        })
+        .unwrap_or_default()
+    };
     Ok(Record {
         id: r.get(0)?,
         ts: r.get(1)?,
@@ -137,7 +145,10 @@ fn row_to_record(r: &rusqlite::Row) -> rusqlite::Result<Record> {
         verdict: r.get(24)?,
         rule_ids: split(r.get(25)?),
         mitre: split(r.get(26)?),
-        raw: r.get::<_, Option<String>>(27)?.and_then(|s| serde_json::from_str(&s).ok()).unwrap_or_default(),
+        raw: r
+            .get::<_, Option<String>>(27)?
+            .and_then(|s| serde_json::from_str(&s).ok())
+            .unwrap_or_default(),
     })
 }
 
@@ -154,7 +165,15 @@ fn row_to_incident(r: &rusqlite::Row) -> rusqlite::Result<Incident> {
         count: r.get(7)?,
         status: r.get(8)?,
         summary: r.get(9)?,
-        mitre: r.get::<_, Option<String>>(10)?.map(|s| s.split(',').filter(|x| !x.is_empty()).map(str::to_string).collect()).unwrap_or_default(),
+        mitre: r
+            .get::<_, Option<String>>(10)?
+            .map(|s| {
+                s.split(',')
+                    .filter(|x| !x.is_empty())
+                    .map(str::to_string)
+                    .collect()
+            })
+            .unwrap_or_default(),
         evidence: serde_json::from_str(&ev).unwrap_or_default(),
         note: r.get(12)?,
     })
@@ -217,14 +236,16 @@ fn tokenize(q: &str) -> Vec<String> {
 pub fn parse_duration_ms(s: &str) -> Option<i64> {
     let (num, unit) = s.split_at(s.find(|c: char| !c.is_ascii_digit())?);
     let n: i64 = num.parse().ok()?;
-    Some(n * match unit {
-        "s" => 1_000,
-        "m" => 60_000,
-        "h" => 3_600_000,
-        "d" => 86_400_000,
-        "w" => 604_800_000,
-        _ => return None,
-    })
+    Some(
+        n * match unit {
+            "s" => 1_000,
+            "m" => 60_000,
+            "h" => 3_600_000,
+            "d" => 86_400_000,
+            "w" => 604_800_000,
+            _ => return None,
+        },
+    )
 }
 
 /// Compile a query to `(WHERE clause, params)`.
@@ -234,25 +255,31 @@ pub fn compile_query(q: &str, now_ms: i64) -> Result<(String, Vec<rusqlite::type
     let mut params: Vec<V> = Vec::new();
     for tok in tokenize(q) {
         let (neg, t) = match tok.strip_prefix('-') {
-            Some(rest) if rest.contains(':') || rest.contains(['<', '>']) => (true, rest.to_string()),
+            Some(rest) if !rest.is_empty() => (true, rest.to_string()),
             _ => (false, tok.clone()),
         };
         let clause: String;
         if let Some(pos) = t.find(['<', '>']) {
             let field = &t[..pos];
-            let (op, val) = if t[pos..].starts_with(">=") || t[pos..].starts_with("<=") { (&t[pos..pos + 2], &t[pos + 2..]) } else { (&t[pos..pos + 1], &t[pos + 1..]) };
+            let (op, val) = if t[pos..].starts_with(">=") || t[pos..].starts_with("<=") {
+                (&t[pos..pos + 2], &t[pos + 2..])
+            } else {
+                (&t[pos..pos + 1], &t[pos + 1..])
+            };
             let col = column(field).with_context(|| format!("unknown field '{field}'"))?;
             let n: i64 = if col == "severity" {
                 sev_int(val.parse::<Severity>().map_err(anyhow::Error::msg)?)
             } else {
-                val.parse().with_context(|| format!("'{val}' is not a number"))?
+                val.parse()
+                    .with_context(|| format!("'{val}' is not a number"))?
             };
             clause = format!("{col} {op} ?");
             params.push(V::Integer(n));
         } else if let Some((field, val)) = t.split_once(':') {
             match field {
                 "since" => {
-                    let ms = parse_duration_ms(val).with_context(|| format!("bad duration '{val}' (use 30m, 24h, 7d)"))?;
+                    let ms = parse_duration_ms(val)
+                        .with_context(|| format!("bad duration '{val}' (use 30m, 24h, 7d)"))?;
                     clause = "ts >= ?".into();
                     params.push(V::Integer(now_ms - ms));
                 }
@@ -270,19 +297,28 @@ pub fn compile_query(q: &str, now_ms: i64) -> Result<(String, Vec<rusqlite::type
                 "rule" | "mitre" => {
                     let col = if field == "rule" { "rule_ids" } else { "mitre" };
                     clause = format!("{col} LIKE ?");
-                    params.push(V::Text(format!("%{val}%")));
+                    params.push(V::Text(format!("%{}%", val.replace('*', "%"))));
                 }
                 _ => {
                     let col = column(field).with_context(|| format!("unknown field '{field}'"))?;
                     if col == "severity" {
                         clause = "severity = ?".into();
-                        params.push(V::Integer(sev_int(val.parse::<Severity>().map_err(anyhow::Error::msg)?)));
+                        params.push(V::Integer(sev_int(
+                            val.parse::<Severity>().map_err(anyhow::Error::msg)?,
+                        )));
                     } else if val.contains('*') {
                         clause = format!("{col} LIKE ? ESCAPE '\\'");
-                        params.push(V::Text(val.replace('%', "\\%").replace('_', "\\_").replace('*', "%")));
+                        params.push(V::Text(
+                            val.replace('%', "\\%")
+                                .replace('_', "\\_")
+                                .replace('*', "%"),
+                        ));
                     } else if matches!(col, "pid" | "ppid" | "src_port" | "dst_port") {
                         clause = format!("{col} = ?");
-                        params.push(V::Integer(val.parse().with_context(|| format!("{field} must be a number"))?));
+                        params.push(V::Integer(
+                            val.parse()
+                                .with_context(|| format!("{field} must be a number"))?,
+                        ));
                     } else {
                         clause = format!("{col} = ?");
                         params.push(V::Text(val.into()));
@@ -293,9 +329,20 @@ pub fn compile_query(q: &str, now_ms: i64) -> Result<(String, Vec<rusqlite::type
             clause = "summary LIKE ?".into();
             params.push(V::Text(format!("%{t}%")));
         }
-        clauses.push(if neg { format!("NOT ({clause})") } else { clause });
+        clauses.push(if neg {
+            format!("NOT ({clause})")
+        } else {
+            clause
+        });
     }
-    Ok((if clauses.is_empty() { "1=1".into() } else { clauses.join(" AND ") }, params))
+    Ok((
+        if clauses.is_empty() {
+            "1=1".into()
+        } else {
+            clauses.join(" AND ")
+        },
+        params,
+    ))
 }
 
 #[derive(Debug, Default, Serialize)]
@@ -323,6 +370,7 @@ impl Store {
         Ok(Store { conn })
     }
 
+    #[cfg(test)]
     pub fn memory() -> Result<Self> {
         let conn = Connection::open_in_memory()?;
         conn.execute_batch(SCHEMA)?;
@@ -344,7 +392,11 @@ impl Store {
 
     /// Attach process attribution to an existing record (network alert enrichment).
     pub fn enrich(&self, id: i64, from: &Record) -> Result<()> {
-        let suffix = format!(" [process: {} pid {}]", from.comm.clone().unwrap_or_default(), from.pid.unwrap_or(0));
+        let suffix = format!(
+            " [process: {} pid {}]",
+            from.comm.clone().unwrap_or_default(),
+            from.pid.unwrap_or(0)
+        );
         self.conn.execute(
             "UPDATE records SET pid=?, comm=?, exe=?, user=?, cmdline=?, summary = summary || ? WHERE id=? AND pid IS NULL",
             params![from.pid, from.comm, from.exe, from.user, from.cmdline, suffix, id],
@@ -361,11 +413,22 @@ impl Store {
 
     pub fn count(&self, q: &str) -> Result<i64> {
         let (w, p) = compile_query(q, chrono::Local::now().timestamp_millis())?;
-        Ok(self.conn.query_row(&format!("SELECT COUNT(*) FROM records WHERE {w}"), params_from_iter(p), |r| r.get(0))?)
+        Ok(self.conn.query_row(
+            &format!("SELECT COUNT(*) FROM records WHERE {w}"),
+            params_from_iter(p),
+            |r| r.get(0),
+        )?)
     }
 
     pub fn get(&self, id: i64) -> Result<Option<Record>> {
-        Ok(self.conn.query_row(&format!("SELECT {COLS} FROM records WHERE id=?"), [id], row_to_record).optional()?)
+        Ok(self
+            .conn
+            .query_row(
+                &format!("SELECT {COLS} FROM records WHERE id=?"),
+                [id],
+                row_to_record,
+            )
+            .optional()?)
     }
 
     pub fn get_many(&self, ids: &[i64]) -> Result<Vec<Record>> {
@@ -424,8 +487,20 @@ impl Store {
             return Ok((id, false));
         }
         self.conn.execute(
-            &format!("INSERT INTO incidents ({ICOLS}) VALUES (NULL,?,?,?,?,?,?,1,'open',?,?,?,NULL)"),
-            params![rule_id, title, sev_int(severity), entity, ts, ts, summary, mitre.join(","), serde_json::to_string(evidence)?],
+            &format!(
+                "INSERT INTO incidents ({ICOLS}) VALUES (NULL,?,?,?,?,?,?,1,'open',?,?,?,NULL)"
+            ),
+            params![
+                rule_id,
+                title,
+                sev_int(severity),
+                entity,
+                ts,
+                ts,
+                summary,
+                mitre.join(","),
+                serde_json::to_string(evidence)?
+            ],
         )?;
         Ok((self.conn.last_insert_rowid(), true))
     }
@@ -441,14 +516,24 @@ impl Store {
     }
 
     pub fn incident(&self, id: i64) -> Result<Option<Incident>> {
-        Ok(self.conn.query_row(&format!("SELECT {ICOLS} FROM incidents WHERE id=?"), [id], row_to_incident).optional()?)
+        Ok(self
+            .conn
+            .query_row(
+                &format!("SELECT {ICOLS} FROM incidents WHERE id=?"),
+                [id],
+                row_to_incident,
+            )
+            .optional()?)
     }
 
     pub fn set_incident_status(&self, id: i64, status: &str, note: Option<&str>) -> Result<()> {
         if !matches!(status, "open" | "acknowledged" | "closed") {
             bail!("status must be open, acknowledged or closed");
         }
-        let n = self.conn.execute("UPDATE incidents SET status=?, note=COALESCE(?, note) WHERE id=?", params![status, note, id])?;
+        let n = self.conn.execute(
+            "UPDATE incidents SET status=?, note=COALESCE(?, note) WHERE id=?",
+            params![status, note, id],
+        )?;
         if n == 0 {
             bail!("no incident {id}");
         }
@@ -458,7 +543,9 @@ impl Store {
     pub fn cursor(&self, path: &str) -> Result<Option<(u64, u64)>> {
         Ok(self
             .conn
-            .query_row("SELECT ino, pos FROM cursors WHERE path=?", [path], |r| Ok((r.get::<_, i64>(0)? as u64, r.get::<_, i64>(1)? as u64)))
+            .query_row("SELECT ino, pos FROM cursors WHERE path=?", [path], |r| {
+                Ok((r.get::<_, i64>(0)? as u64, r.get::<_, i64>(1)? as u64))
+            })
             .optional()?)
     }
 
@@ -473,7 +560,9 @@ impl Store {
     /// Delete records older than `days`. Returns rows removed.
     pub fn prune(&self, days: i64) -> Result<usize> {
         let cutoff = chrono::Local::now().timestamp_millis() - days * 86_400_000;
-        Ok(self.conn.execute("DELETE FROM records WHERE ts < ?", [cutoff])?)
+        Ok(self
+            .conn
+            .execute("DELETE FROM records WHERE ts < ?", [cutoff])?)
     }
 
     pub fn summary(&self) -> Result<Summary> {
@@ -481,7 +570,12 @@ impl Store {
         let day = now - 86_400_000;
         let pairs = |sql: &str, p: &[&dyn rusqlite::ToSql]| -> Result<Vec<(String, i64)>> {
             let mut st = self.conn.prepare(sql)?;
-            let rows = st.query_map(p, |r| Ok((r.get::<_, Option<String>>(0)?.unwrap_or_else(|| "?".into()), r.get::<_, i64>(1)?)))?;
+            let rows = st.query_map(p, |r| {
+                Ok((
+                    r.get::<_, Option<String>>(0)?.unwrap_or_else(|| "?".into()),
+                    r.get::<_, i64>(1)?,
+                ))
+            })?;
             Ok(rows.collect::<rusqlite::Result<Vec<_>>>()?)
         };
         let mut s = Summary {
@@ -509,9 +603,16 @@ impl Store {
             .query_map([], |r| Ok((int_sev(r.get(0)?).to_string(), r.get(1)?)))?
             .collect::<rusqlite::Result<Vec<_>>>()?;
         let hour0 = (day / 3_600_000) * 3_600_000;
-        let mut buckets: Vec<(i64, [i64; 5])> = (0..25).map(|i| (hour0 + i * 3_600_000, [0; 5])).collect();
+        let mut buckets: Vec<(i64, [i64; 5])> =
+            (0..25).map(|i| (hour0 + i * 3_600_000, [0; 5])).collect();
         let mut st = self.conn.prepare("SELECT (ts / 3600000) * 3600000 AS h, severity, COUNT(*) FROM records WHERE ts >= ? GROUP BY h, severity")?;
-        let rows = st.query_map([hour0], |r| Ok((r.get::<_, i64>(0)?, r.get::<_, i64>(1)?, r.get::<_, i64>(2)?)))?;
+        let rows = st.query_map([hour0], |r| {
+            Ok((
+                r.get::<_, i64>(0)?,
+                r.get::<_, i64>(1)?,
+                r.get::<_, i64>(2)?,
+            ))
+        })?;
         for row in rows {
             let (h, sev, n) = row?;
             if let Some(b) = buckets.iter_mut().find(|b| b.0 == h) {
@@ -551,9 +652,24 @@ mod tests {
     #[test]
     fn insert_search_count() {
         let s = Store::memory().unwrap();
-        s.insert(&mut rec("vigil-mon", "net_connect", Severity::High, "bash", 4444)).unwrap();
-        s.insert(&mut rec("vigil-mon", "process_exec", Severity::Info, "ls", 0)).unwrap();
-        s.insert(&mut rec("suricata", "alert", Severity::Low, "x", 443)).unwrap();
+        s.insert(&mut rec(
+            "vigil-mon",
+            "net_connect",
+            Severity::High,
+            "bash",
+            4444,
+        ))
+        .unwrap();
+        s.insert(&mut rec(
+            "vigil-mon",
+            "process_exec",
+            Severity::Info,
+            "ls",
+            0,
+        ))
+        .unwrap();
+        s.insert(&mut rec("suricata", "alert", Severity::Low, "x", 443))
+            .unwrap();
         assert_eq!(s.count("").unwrap(), 3);
         assert_eq!(s.count("comm:bash").unwrap(), 1);
         assert_eq!(s.count("severity>=high").unwrap(), 1);
@@ -563,6 +679,9 @@ mod tests {
         assert_eq!(s.count("rule:VM-2001 since:1h").unwrap(), 3);
         assert_eq!(s.count("\"did net\"").unwrap(), 1);
         assert_eq!(s.count("dst_port>1000").unwrap(), 1);
+        assert_eq!(s.count("rule:VM-20*").unwrap(), 3);
+        assert_eq!(s.count("rule:VM-3*").unwrap(), 0);
+        assert_eq!(s.count("-\"did net\"").unwrap(), 2);
         assert!(s.count("bogus:1").is_err());
         assert!(s.count("since:forever").is_err());
         let r = &s.search("comm:bash", 10, 0).unwrap()[0];
@@ -582,21 +701,67 @@ mod tests {
         let got = s.get(id).unwrap().unwrap();
         assert_eq!(got.comm.as_deref(), Some("curl"));
         assert!(got.summary.contains("[process: curl pid 42]"));
-        s.insert(&mut rec("vigil-mon", "process_exec", Severity::Info, "curl", 0)).unwrap();
+        s.insert(&mut rec(
+            "vigil-mon",
+            "process_exec",
+            Severity::Info,
+            "curl",
+            0,
+        ))
+        .unwrap();
         assert_eq!(s.process_story(42, got.ts, 60_000).unwrap().len(), 2);
     }
 
     #[test]
     fn incidents_dedupe_and_status() {
         let s = Store::memory().unwrap();
-        let (a, created) = s.upsert_incident("VS-1", "t", Severity::Medium, "pid:1", 1000, "s", &[], &[1], 60_000).unwrap();
+        let (a, created) = s
+            .upsert_incident(
+                "VS-1",
+                "t",
+                Severity::Medium,
+                "pid:1",
+                1000,
+                "s",
+                &[],
+                &[1],
+                60_000,
+            )
+            .unwrap();
         assert!(created);
-        let (b, created) = s.upsert_incident("VS-1", "t", Severity::High, "pid:1", 2000, "s2", &[], &[2], 60_000).unwrap();
+        let (b, created) = s
+            .upsert_incident(
+                "VS-1",
+                "t",
+                Severity::High,
+                "pid:1",
+                2000,
+                "s2",
+                &[],
+                &[2],
+                60_000,
+            )
+            .unwrap();
         assert_eq!((a, created), (b, false));
         let i = s.incident(a).unwrap().unwrap();
-        assert_eq!((i.count, i.severity, i.evidence.clone()), (2, Severity::High, vec![1, 2]));
+        assert_eq!(
+            (i.count, i.severity, i.evidence.clone()),
+            (2, Severity::High, vec![1, 2])
+        );
         s.set_incident_status(a, "closed", Some("benign")).unwrap();
-        let (c, created) = s.upsert_incident("VS-1", "t", Severity::Medium, "pid:1", 3000, "s", &[], &[3], 60_000).unwrap();
+        let (c, created) = s
+            .upsert_incident(
+                "VS-1",
+                "t",
+                Severity::Medium,
+                "pid:1",
+                3000,
+                "s",
+                &[],
+                &[3],
+                60_000,
+            )
+            .unwrap();
         assert!(created && c != a, "closed incidents are not reopened");
         assert!(s.set_incident_status(a, "bogus", None).is_err());
         assert_eq!(s.incidents(Some("open"), 10).unwrap().len(), 1);
@@ -605,7 +770,14 @@ mod tests {
     #[test]
     fn summary_and_cursor_and_prune() {
         let s = Store::memory().unwrap();
-        s.insert(&mut rec("vigil-mon", "net_connect", Severity::High, "bash", 4444)).unwrap();
+        s.insert(&mut rec(
+            "vigil-mon",
+            "net_connect",
+            Severity::High,
+            "bash",
+            4444,
+        ))
+        .unwrap();
         let mut old = rec("vigil-mon", "net_connect", Severity::High, "bash", 4444);
         old.ts -= 40 * 86_400_000;
         s.insert(&mut old).unwrap();

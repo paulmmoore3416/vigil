@@ -57,16 +57,21 @@ pub fn router(state: AppState) -> Router {
 
 async fn summary(State(s): State<AppState>) -> R<serde_json::Value> {
     let st = s.store.lock().unwrap();
-    Ok(Json(serde_json::to_value(st.summary()?).unwrap_or_default()))
+    Ok(Json(
+        serde_json::to_value(st.summary()?).unwrap_or_default(),
+    ))
 }
 
 async fn health(State(s): State<AppState>) -> R<serde_json::Value> {
-    let beats: serde_json::Map<String, serde_json::Value> = ["vigil-mon", "vigil-guard", "vigil-sentinel"]
-        .iter()
-        .map(|n| (n.to_string(), json!(vigil_core::config::heartbeat_age(n))))
-        .collect();
+    let beats: serde_json::Map<String, serde_json::Value> =
+        ["vigil-mon", "vigil-guard", "vigil-sentinel"]
+            .iter()
+            .map(|n| (n.to_string(), json!(vigil_core::config::heartbeat_age(n))))
+            .collect();
     let stats = s.stats.lock().unwrap().clone();
-    Ok(Json(json!({ "heartbeat_age_secs": beats, "ingest": stats, "correlation_rules": s.rules.len() })))
+    Ok(Json(
+        json!({ "heartbeat_age_secs": beats, "ingest": stats, "correlation_rules": s.rules.len() }),
+    ))
 }
 
 #[derive(Deserialize)]
@@ -123,12 +128,16 @@ struct IncQ {
 
 async fn incidents(State(s): State<AppState>, Query(q): Query<IncQ>) -> R<serde_json::Value> {
     let st = s.store.lock().unwrap();
-    Ok(Json(json!({ "incidents": st.incidents(q.status.as_deref(), 500)? })))
+    Ok(Json(
+        json!({ "incidents": st.incidents(q.status.as_deref(), 500)? }),
+    ))
 }
 
 async fn incident(State(s): State<AppState>, Path(id): Path<i64>) -> R<serde_json::Value> {
     let st = s.store.lock().unwrap();
-    let Some(i) = st.incident(id)? else { return Err(ApiError(StatusCode::NOT_FOUND, format!("no incident {id}"))) };
+    let Some(i) = st.incident(id)? else {
+        return Err(ApiError(StatusCode::NOT_FOUND, format!("no incident {id}")));
+    };
     let evidence = st.get_many(&i.evidence)?;
     Ok(Json(json!({ "incident": i, "evidence": evidence })))
 }
@@ -140,9 +149,17 @@ struct IncUpdate {
     note: Option<String>,
 }
 
-async fn update_incident(State(s): State<AppState>, headers: HeaderMap, Path(id): Path<i64>, Json(u): Json<IncUpdate>) -> R<serde_json::Value> {
+async fn update_incident(
+    State(s): State<AppState>,
+    headers: HeaderMap,
+    Path(id): Path<i64>,
+    Json(u): Json<IncUpdate>,
+) -> R<serde_json::Value> {
     if headers.get("x-vigil").and_then(|v| v.to_str().ok()) != Some("1") {
-        return Err(ApiError(StatusCode::FORBIDDEN, "missing X-Vigil header".into()));
+        return Err(ApiError(
+            StatusCode::FORBIDDEN,
+            "missing X-Vigil header".into(),
+        ));
     }
     let st = s.store.lock().unwrap();
     st.set_incident_status(id, &u.status, u.note.as_deref())?;
@@ -168,23 +185,77 @@ async fn metrics(State(s): State<AppState>) -> Result<Response, ApiError> {
         "vigil_sentinel_ingested_total",
         "Records ingested since start, by source.",
         "counter",
-        st.ingested.iter().map(|(k, v)| (format!("{{source=\"{}\"}}", k.replace('"', "")), *v as f64)).collect(),
+        st.ingested
+            .iter()
+            .map(|(k, v)| (format!("{{source=\"{}\"}}", k.replace('"', "")), *v as f64))
+            .collect(),
     );
-    gauge("vigil_sentinel_parse_errors_total", "Unparseable source lines.", "counter", vec![(String::new(), st.parse_errors as f64)]);
-    gauge("vigil_sentinel_enriched_total", "Network alerts attributed to a process.", "counter", vec![(String::new(), st.enriched as f64)]);
-    gauge("vigil_sentinel_incidents_created_total", "Incidents created since start.", "counter", vec![(String::new(), st.incidents_created as f64)]);
-    let summary = serde_json::to_value(s.store.lock().unwrap().summary()?).map_err(|e| ApiError(StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))?;
+    gauge(
+        "vigil_sentinel_parse_errors_total",
+        "Unparseable source lines.",
+        "counter",
+        vec![(String::new(), st.parse_errors as f64)],
+    );
+    gauge(
+        "vigil_sentinel_enriched_total",
+        "Network alerts attributed to a process.",
+        "counter",
+        vec![(String::new(), st.enriched as f64)],
+    );
+    gauge(
+        "vigil_sentinel_incidents_created_total",
+        "Incidents created since start.",
+        "counter",
+        vec![(String::new(), st.incidents_created as f64)],
+    );
+    let summary = serde_json::to_value(s.store.lock().unwrap().summary()?)
+        .map_err(|e| ApiError(StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))?;
     let by = |key: &str, label: &str| -> Vec<(String, f64)> {
-        summary[key].as_array().map(|a| a.iter().filter_map(|p| Some((format!("{{{label}=\"{}\"}}", p[0].as_str()?), p[1].as_f64()?))).collect()).unwrap_or_default()
+        summary[key]
+            .as_array()
+            .map(|a| {
+                a.iter()
+                    .filter_map(|p| {
+                        Some((
+                            format!("{{{label}=\"{}\"}}", p[0].as_str()?),
+                            p[1].as_f64()?,
+                        ))
+                    })
+                    .collect()
+            })
+            .unwrap_or_default()
     };
-    gauge("vigil_sentinel_records_24h", "Records stored in the last 24 h, by severity.", "gauge", by("by_severity", "severity"));
-    gauge("vigil_sentinel_open_incidents", "Open incidents, by severity.", "gauge", by("open_incidents", "severity"));
-    gauge("vigil_guard_verdicts_24h", "vigil-guard decisions in the last 24 h.", "gauge", by("guard_verdicts", "verdict"));
+    gauge(
+        "vigil_sentinel_records_24h",
+        "Records stored in the last 24 h, by severity.",
+        "gauge",
+        by("by_severity", "severity"),
+    );
+    gauge(
+        "vigil_sentinel_open_incidents",
+        "Open incidents, by severity.",
+        "gauge",
+        by("open_incidents", "severity"),
+    );
+    gauge(
+        "vigil_guard_verdicts_24h",
+        "vigil-guard decisions in the last 24 h.",
+        "gauge",
+        by("guard_verdicts", "verdict"),
+    );
     gauge(
         "vigil_heartbeat_age_seconds",
         "Seconds since each component last wrote its heartbeat (absent = never).",
         "gauge",
-        ["vigil-mon", "vigil-guard", "vigil-sentinel"].iter().filter_map(|n| Some((format!("{{component=\"{n}\"}}"), vigil_core::config::heartbeat_age(n)? as f64))).collect(),
+        ["vigil-mon", "vigil-guard", "vigil-sentinel"]
+            .iter()
+            .filter_map(|n| {
+                Some((
+                    format!("{{component=\"{n}\"}}"),
+                    vigil_core::config::heartbeat_age(n)? as f64,
+                ))
+            })
+            .collect(),
     );
     let i = s.integrations.lock().unwrap().clone();
     gauge(
@@ -202,8 +273,20 @@ async fn metrics(State(s): State<AppState>) -> Result<Response, ApiError> {
             ("queue", "dropped", i.queue_dropped),
         ]
         .iter()
-        .map(|(a, b, v)| (format!("{{integration=\"{a}\",outcome=\"{b}\"}}"), *v as f64))
+        .map(|(a, b, v)| {
+            (
+                format!("{{integration=\"{a}\",outcome=\"{b}\"}}"),
+                *v as f64,
+            )
+        })
         .collect(),
     );
-    Ok(([(axum::http::header::CONTENT_TYPE, "text/plain; version=0.0.4")], o).into_response())
+    Ok((
+        [(
+            axum::http::header::CONTENT_TYPE,
+            "text/plain; version=0.0.4",
+        )],
+        o,
+    )
+        .into_response())
 }

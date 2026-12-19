@@ -1,0 +1,11 @@
+[Unit]
+Description=Vigil LAPS — rotate due local/service account passwords
+Documentation=man:vigil-laps(1) https://github.com/paulmmoore3416/vigil
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/vigil-laps rotate --due-only
+# chpasswd must write /etc/shadow; command targets may need docker.
+ProtectHome=read-only
+PrivateTmp=yes
+NoNewPrivileges=yes

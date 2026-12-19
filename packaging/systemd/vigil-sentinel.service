@@ -1,0 +1,42 @@
+[Unit]
+Description=Vigil Sentinel — SIEM: ingest, correlation, incidents, web console on 127.0.0.1:47190
+Documentation=man:vigil-sentinel(1) https://github.com/paulmmoore3416/vigil
+After=network.target vigil-mon.service
+
+[Service]
+Type=simple
+ExecStart=/usr/local/bin/vigil-sentinel run
+ExecReload=/bin/kill -HUP $MAINPID
+Restart=always
+RestartSec=5
+Nice=5
+# Only needs to read logs (some are root:0640) and write its own state.
+CapabilityBoundingSet=CAP_DAC_READ_SEARCH
+AmbientCapabilities=CAP_DAC_READ_SEARCH
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=read-only
+ReadWritePaths=/var/log/vigil /var/lib/vigil
+RuntimeDirectory=vigil
+RuntimeDirectoryPreserve=yes
+StateDirectory=vigil
+LogsDirectory=vigil
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+MemoryMax=1G
+
+[Install]
+WantedBy=multi-user.target

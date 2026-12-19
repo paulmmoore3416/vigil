@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Vigil Live Events
+GenericName=Event Viewer
+Comment=Follow process, network and exec-control events live
+Exec=xdg-terminal-exec vigil tail -n 50
+Icon=utilities-log-viewer
+Terminal=false
+Categories=System;Security;Monitor;

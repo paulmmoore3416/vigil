@@ -23,7 +23,9 @@ fn pick(n: usize) -> usize {
     let n = n as u32;
     let zone = u32::MAX - (u32::MAX % n);
     loop {
-        let v = OsRng.try_next_u32().expect("OS random number generator unavailable");
+        let v = OsRng
+            .try_next_u32()
+            .expect("OS random number generator unavailable");
         if v < zone {
             return (v % n) as usize;
         }
@@ -36,7 +38,9 @@ pub fn generate(style: Style, length: usize) -> (String, f64) {
         Style::Random => {
             let length = length.max(12);
             loop {
-                let p: String = (0..length).map(|_| RANDOM[pick(RANDOM.len())] as char).collect();
+                let p: String = (0..length)
+                    .map(|_| RANDOM[pick(RANDOM.len())] as char)
+                    .collect();
                 // Require each class so legacy complexity policies accept it.
                 let ok = p.chars().any(|c| c.is_ascii_uppercase())
                     && p.chars().any(|c| c.is_ascii_lowercase())
@@ -60,7 +64,8 @@ pub fn generate(style: Style, length: usize) -> (String, f64) {
                 parts.push(g);
             }
             let digit = pick(10);
-            let bits = groups as f64 * 2.0 * ((CONS.len() * VOWS.len()) as f64).log2() + 10f64.log2();
+            let bits =
+                groups as f64 * 2.0 * ((CONS.len() * VOWS.len()) as f64).log2() + 10f64.log2();
             (format!("{}-{digit}", parts.join("-")), bits)
         }
     }
@@ -77,7 +82,11 @@ mod tests {
             assert!(bits > 140.0);
             assert!(!p.contains(['0', 'O', '1', 'l', 'I', ':', '\n']));
         }
-        assert_eq!(generate(Style::Random, 4).0.len(), 12, "minimum length enforced");
+        assert_eq!(
+            generate(Style::Random, 4).0.len(),
+            12,
+            "minimum length enforced"
+        );
     }
     #[test]
     fn pronounceable() {

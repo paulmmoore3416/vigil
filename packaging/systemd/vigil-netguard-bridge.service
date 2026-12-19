@@ -1,0 +1,19 @@
+[Unit]
+Description=Vigil → NetGuard bridge (Vigil alerts become NetGuard desktop notifications)
+Documentation=https://github.com/paulmmoore3416/vigil/blob/main/docs/guides/integrations.md
+After=vigil-mon.service netguard-alertd.service
+ConditionPathIsDirectory=/var/log/netguard
+
+[Service]
+ExecStart=/usr/local/bin/vigil bridge --to /var/log/netguard/alerts.log --min medium
+Restart=always
+RestartSec=5
+NoNewPrivileges=yes
+ProtectSystem=strict
+ReadWritePaths=/var/log/netguard
+ProtectHome=yes
+PrivateNetwork=yes
+CapabilityBoundingSet=
+
+[Install]
+WantedBy=multi-user.target

@@ -16,7 +16,8 @@ pub struct NlSocket {
 impl NlSocket {
     pub fn open(sock_type: i32, protocol: i32, groups: u32) -> io::Result<Self> {
         // SAFETY: plain socket(2) call; the result is checked before use.
-        let raw = unsafe { libc::socket(libc::AF_NETLINK, sock_type | libc::SOCK_CLOEXEC, protocol) };
+        let raw =
+            unsafe { libc::socket(libc::AF_NETLINK, sock_type | libc::SOCK_CLOEXEC, protocol) };
         if raw < 0 {
             return Err(io::Error::last_os_error());
         }
@@ -29,7 +30,11 @@ impl NlSocket {
         sa.nl_groups = groups;
         // SAFETY: sa is a valid sockaddr_nl and the length matches.
         let rc = unsafe {
-            libc::bind(raw, &sa as *const _ as *const libc::sockaddr, std::mem::size_of::<libc::sockaddr_nl>() as u32)
+            libc::bind(
+                raw,
+                &sa as *const _ as *const libc::sockaddr,
+                std::mem::size_of::<libc::sockaddr_nl>() as u32,
+            )
         };
         if rc < 0 {
             return Err(io::Error::last_os_error());
@@ -45,7 +50,13 @@ impl NlSocket {
         for opt in [libc::SO_RCVBUFFORCE, libc::SO_RCVBUF] {
             // SAFETY: setsockopt with an i32 option value of correct size.
             let rc = unsafe {
-                libc::setsockopt(self.fd.as_raw_fd(), libc::SOL_SOCKET, opt, &bytes as *const i32 as *const _, 4)
+                libc::setsockopt(
+                    self.fd.as_raw_fd(),
+                    libc::SOL_SOCKET,
+                    opt,
+                    &bytes as *const i32 as *const _,
+                    4,
+                )
             };
             if rc == 0 {
                 return;
@@ -55,7 +66,10 @@ impl NlSocket {
 
     /// Receive timeout so threads can notice shutdown.
     fn set_timeout(&self, ms: i64) {
-        let tv = libc::timeval { tv_sec: ms / 1000, tv_usec: (ms % 1000) * 1000 };
+        let tv = libc::timeval {
+            tv_sec: ms / 1000,
+            tv_usec: (ms % 1000) * 1000,
+        };
         // SAFETY: setsockopt with a timeval of correct size.
         unsafe {
             libc::setsockopt(
@@ -83,13 +97,24 @@ impl NlSocket {
                 std::mem::size_of::<libc::sockaddr_nl>() as u32,
             )
         };
-        if rc < 0 { Err(io::Error::last_os_error()) } else { Ok(()) }
+        if rc < 0 {
+            Err(io::Error::last_os_error())
+        } else {
+            Ok(())
+        }
     }
 
     /// Receive one datagram. `Ok(0)` on timeout.
     pub fn recv(&self, buf: &mut [u8]) -> io::Result<usize> {
         // SAFETY: buf is a valid writable buffer of buf.len() bytes.
-        let n = unsafe { libc::recv(self.fd.as_raw_fd(), buf.as_mut_ptr() as *mut _, buf.len(), 0) };
+        let n = unsafe {
+            libc::recv(
+                self.fd.as_raw_fd(),
+                buf.as_mut_ptr() as *mut _,
+                buf.len(),
+                0,
+            )
+        };
         if n < 0 {
             let e = io::Error::last_os_error();
             return match e.raw_os_error() {
@@ -99,7 +124,6 @@ impl NlSocket {
         }
         Ok(n as usize)
     }
-
 }
 
 /// Iterate `(type, flags, payload)` over the netlink messages in a datagram.

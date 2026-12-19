@@ -90,7 +90,9 @@ pub struct Proc {
 
 impl Default for Proc {
     fn default() -> Self {
-        Proc { root: PathBuf::from("/proc") }
+        Proc {
+            root: PathBuf::from("/proc"),
+        }
     }
 }
 
@@ -129,7 +131,9 @@ impl Proc {
     }
 
     pub fn status(&self, pid: i32) -> Option<Status> {
-        Some(parse_status(&fs::read_to_string(self.p(pid, "status")).ok()?))
+        Some(parse_status(
+            &fs::read_to_string(self.p(pid, "status")).ok()?,
+        ))
     }
 
     /// Command line with NUL separators replaced by spaces.
@@ -279,7 +283,9 @@ impl Proc {
             if st.ppid <= 0 || st.ppid == cur {
                 break;
             }
-            let Some(parent) = self.stat(st.ppid) else { break };
+            let Some(parent) = self.stat(st.ppid) else {
+                break;
+            };
             cur = parent.pid;
             out.push(parent);
         }
@@ -292,7 +298,10 @@ impl Proc {
         if let Ok(raw) = fs::read_to_string(self.root.join("stat")) {
             for l in raw.lines() {
                 if let Some(rest) = l.strip_prefix("cpu ") {
-                    let v: Vec<u64> = rest.split_whitespace().filter_map(|x| x.parse().ok()).collect();
+                    let v: Vec<u64> = rest
+                        .split_whitespace()
+                        .filter_map(|x| x.parse().ok())
+                        .collect();
                     s.cpu_total = v.iter().take(8).sum();
                     s.cpu_idle = v.get(3).copied().unwrap_or(0) + v.get(4).copied().unwrap_or(0);
                 } else if l.starts_with("cpu") {
@@ -305,7 +314,9 @@ impl Proc {
         if let Ok(raw) = fs::read_to_string(self.root.join("meminfo")) {
             for l in raw.lines() {
                 let mut it = l.split_whitespace();
-                let (Some(k), Some(v)) = (it.next(), it.next()) else { continue };
+                let (Some(k), Some(v)) = (it.next(), it.next()) else {
+                    continue;
+                };
                 let v: u64 = v.parse().unwrap_or(0);
                 match k {
                     "MemTotal:" => s.mem_total_kb = v,
@@ -317,13 +328,21 @@ impl Proc {
             }
         }
         if let Ok(raw) = fs::read_to_string(self.root.join("loadavg")) {
-            let v: Vec<f64> = raw.split_whitespace().take(3).filter_map(|x| x.parse().ok()).collect();
+            let v: Vec<f64> = raw
+                .split_whitespace()
+                .take(3)
+                .filter_map(|x| x.parse().ok())
+                .collect();
             for (i, x) in v.into_iter().enumerate() {
                 s.load[i] = x;
             }
         }
         if let Ok(raw) = fs::read_to_string(self.root.join("uptime")) {
-            s.uptime_secs = raw.split_whitespace().next().and_then(|x| x.parse().ok()).unwrap_or(0.0);
+            s.uptime_secs = raw
+                .split_whitespace()
+                .next()
+                .and_then(|x| x.parse().ok())
+                .unwrap_or(0.0);
         }
         s
     }
@@ -372,9 +391,15 @@ pub fn parse_stat(raw: &str) -> Option<Stat> {
 pub fn parse_status(raw: &str) -> Status {
     let mut s = Status::default();
     for l in raw.lines() {
-        let Some((k, v)) = l.split_once(':') else { continue };
+        let Some((k, v)) = l.split_once(':') else {
+            continue;
+        };
         let v = v.trim();
-        let nums = || v.split_whitespace().map(|x| x.parse::<u32>().unwrap_or(0)).collect::<Vec<_>>();
+        let nums = || {
+            v.split_whitespace()
+                .map(|x| x.parse::<u32>().unwrap_or(0))
+                .collect::<Vec<_>>()
+        };
         match k {
             "Uid" => {
                 let n = nums();
@@ -386,8 +411,20 @@ pub fn parse_status(raw: &str) -> Status {
                 s.rgid = n.first().copied().unwrap_or(0);
                 s.egid = n.get(1).copied().unwrap_or(0);
             }
-            "VmRSS" => s.vm_rss_kb = v.split_whitespace().next().and_then(|x| x.parse().ok()).unwrap_or(0),
-            "VmSwap" => s.vm_swap_kb = v.split_whitespace().next().and_then(|x| x.parse().ok()).unwrap_or(0),
+            "VmRSS" => {
+                s.vm_rss_kb = v
+                    .split_whitespace()
+                    .next()
+                    .and_then(|x| x.parse().ok())
+                    .unwrap_or(0)
+            }
+            "VmSwap" => {
+                s.vm_swap_kb = v
+                    .split_whitespace()
+                    .next()
+                    .and_then(|x| x.parse().ok())
+                    .unwrap_or(0)
+            }
             "CapEff" => s.cap_eff = u64::from_str_radix(v, 16).unwrap_or(0),
             "Seccomp" => s.seccomp = v.parse().unwrap_or(0),
             "NoNewPrivs" => s.no_new_privs = v == "1",
@@ -418,10 +455,16 @@ pub fn cgroup_label(raw: &str) -> Option<String> {
     }
     let last = path.rsplit('/').find(|s| !s.is_empty()).unwrap_or(path);
     let id12 = |s: &str| s.chars().take(12).collect::<String>();
-    if let Some(id) = last.strip_prefix("docker-").and_then(|s| s.strip_suffix(".scope")) {
+    if let Some(id) = last
+        .strip_prefix("docker-")
+        .and_then(|s| s.strip_suffix(".scope"))
+    {
         return Some(format!("docker:{}", id12(id)));
     }
-    if let Some(id) = last.strip_prefix("libpod-").and_then(|s| s.strip_suffix(".scope")) {
+    if let Some(id) = last
+        .strip_prefix("libpod-")
+        .and_then(|s| s.strip_suffix(".scope"))
+    {
         return Some(format!("podman:{}", id12(id)));
     }
     if path.contains("/docker/") {
@@ -454,14 +497,22 @@ pub fn tty_name(tty_nr: i32) -> Option<String> {
 pub fn clk_tck() -> u64 {
     // SAFETY: sysconf has no preconditions.
     let v = unsafe { libc::sysconf(libc::_SC_CLK_TCK) };
-    if v > 0 { v as u64 } else { 100 }
+    if v > 0 {
+        v as u64
+    } else {
+        100
+    }
 }
 
 /// Page size in bytes.
 pub fn page_size() -> u64 {
     // SAFETY: sysconf has no preconditions.
     let v = unsafe { libc::sysconf(libc::_SC_PAGESIZE) };
-    if v > 0 { v as u64 } else { 4096 }
+    if v > 0 {
+        v as u64
+    } else {
+        4096
+    }
 }
 
 #[cfg(test)]
@@ -496,17 +547,29 @@ mod tests {
 
     #[test]
     fn cgroup_labels() {
-        assert_eq!(cgroup_label("0::/system.slice/docker-0123456789abcdef.scope\n").unwrap(), "docker:0123456789ab");
+        assert_eq!(
+            cgroup_label("0::/system.slice/docker-0123456789abcdef.scope\n").unwrap(),
+            "docker:0123456789ab"
+        );
         assert_eq!(cgroup_label("0::/user.slice/user-1000.slice/user@1000.service/user.slice/libpod-aabbccddeeff0011.scope").unwrap(), "podman:aabbccddeeff");
-        assert_eq!(cgroup_label("0::/system.slice/sshd.service").unwrap(), "system:sshd.service");
+        assert_eq!(
+            cgroup_label("0::/system.slice/sshd.service").unwrap(),
+            "system:sshd.service"
+        );
         assert_eq!(cgroup_label("0::/"), None);
     }
 
     #[test]
     fn fd_socket_inode() {
-        let f = Fd { fd: 3, target: "socket:[98765]".into() };
+        let f = Fd {
+            fd: 3,
+            target: "socket:[98765]".into(),
+        };
         assert_eq!(f.socket_inode(), Some(98765));
-        let f = Fd { fd: 4, target: "/etc/passwd".into() };
+        let f = Fd {
+            fd: 4,
+            target: "/etc/passwd".into(),
+        };
         assert_eq!(f.socket_inode(), None);
     }
 
