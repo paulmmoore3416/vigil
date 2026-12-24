@@ -117,6 +117,13 @@ try { document.documentElement.dataset.theme = localStorage.getItem("vigil-theme
   svg text { fill: var(--dim); font-size: 10px; }
   .legend { display: flex; gap: 12px; font-size: 11px; color: var(--dim); margin-top: 6px; }
   .legend i { display: inline-block; width: 9px; height: 9px; border-radius: 2px; margin-right: 4px; vertical-align: -1px; }
+  .badge { display: inline-block; min-width: 18px; margin-left: 6px; padding: 0 5px; border-radius: 9px; background: var(--critical); color: var(--on-critical); font-size: 11px; font-weight: 700; text-align: center; }
+  .banner { border: 1px solid var(--line); border-left: 4px solid var(--accent); background: var(--panel); border-radius: var(--radius); padding: 10px 14px; margin-bottom: 16px; }
+  .banner.live { border-left-color: var(--critical); }
+  code { font: 12px var(--mono); background: var(--panel2); border-radius: 4px; padding: 2px 6px; }
+  .st { font: 600 12px var(--mono); white-space: nowrap; }
+  .st.pending, .st.executing { color: var(--medium); } .st.done { color: var(--ok); } .st.failed { color: var(--high); }
+  [data-theme="light"] .st.done { color: #1d6b28; }
   .hidden { display: none !important; }
   .pager { display: flex; gap: 8px; align-items: center; margin-top: 10px; color: var(--dim); font-size: 12px; }
 </style>
@@ -127,6 +134,7 @@ try { document.documentElement.dataset.theme = localStorage.getItem("vigil-theme
   <nav id="tabs">
     <button data-view="overview" class="active">Overview</button>
     <button data-view="incidents">Incidents</button>
+    <button data-view="response">Response<span id="pend-badge" class="badge hidden"></span></button>
     <button data-view="hunt">Hunt</button>
     <button data-view="rules">Rules</button>
     <button data-view="health">Health</button>
@@ -165,6 +173,17 @@ try { document.documentElement.dataset.theme = localStorage.getItem("vigil-theme
       <span class="chip" data-s="open">open</span><span class="chip" data-s="acknowledged">acknowledged</span><span class="chip" data-s="closed">closed</span><span class="chip" data-s="all">all</span>
     </div>
     <div class="card"><div class="scroll"><table id="inc-table"></table></div></div>
+  </section>
+
+  <section id="view-response" class="hidden">
+    <div id="rsp-mode" class="banner"></div>
+    <div class="grid kpis" id="rsp-kpis"></div>
+    <div class="card" style="margin-top:16px"><h3>Waiting for approval</h3><div class="scroll"><table id="rsp-pending"></table></div></div>
+    <div class="card" style="margin-top:16px"><h3>In force</h3><div class="scroll"><table id="rsp-active"></table></div></div>
+    <div class="grid two" style="margin-top:16px">
+      <div class="card"><h3>Recent actions</h3><div class="scroll"><table id="rsp-recent"></table></div></div>
+      <div class="card"><h3>Playbooks</h3><table id="rsp-books"></table></div>
+    </div>
   </section>
 
   <section id="view-hunt" class="hidden">
@@ -315,6 +334,51 @@ async function showIncident(id) {
   $("#d-body").querySelectorAll(".timeline-ev").forEach(d => d.onclick = () => showRecord(+d.dataset.id));
 }
 
+// ---------------------------------------------------------------- response
+// Read-only on purpose: this API has no login, so approval needs root in a terminal.
+let rsp = null;
+const words = (s) => esc(String(s ?? "").replaceAll("_", " "));
+const dur = (ms) => ms < 1000 ? "<1 s" : ms < 120e3 ? Math.round(ms / 1e3) + " s" : ms < 7200e3 ? Math.round(ms / 60e3) + " min" : Math.round(ms / 3600e3) + " h";
+function target(a) {
+  const t = a.target;
+  if (t.type === "process") return `${t.exe} (pid ${t.pid})`;
+  if (t.type === "file") return t.path;
+  if (t.type === "ip") return t.ip;
+  return `#${t.id} ${t.what}`;
+}
+function renderResponse(r) {
+  rsp = r;
+  const n = r?.pending.length || 0;
+  $("#pend-badge").textContent = n;
+  $("#pend-badge").classList.toggle("hidden", !n);
+  $("#pend-badge").title = `${n} waiting for approval`;
+  if (current !== "response") return;
+  $("#view-response").querySelectorAll(".card, #rsp-kpis").forEach(e => e.classList.toggle("hidden", !r));
+  $("#rsp-mode").classList.toggle("live", !!r && !r.dry_run);
+  $("#rsp-mode").innerHTML = !r ? `vigil-respond is not running. Start it with <code>sudo systemctl enable --now vigil-respond</code>`
+    : r.dry_run ? `<b>Dry-run.</b> Requests are checked and recorded, but nothing on this computer is changed.`
+    : `<b>Live.</b> Approved actions and automatic playbooks take effect on this computer.`;
+  if (!r) return;
+  const c = r.counters, by = (k) => r.active.filter(a => a.kind === k).length;
+  const kpi = (l, v, s) => `<div class="card kpi"><h3>${l}</h3><div class="v">${v}</div><div class="s">${s}</div></div>`;
+  $("#rsp-kpis").innerHTML = kpi("Waiting", n, "need approval")
+    + kpi("In force", r.active.length, `${by("block_ip")} blocked · ${by("quarantine_file")} quarantined · ${by("freeze_process")} frozen`)
+    + kpi("Carried out", c.done || 0, `${c.failed || 0} failed · ${c.dry_run || 0} dry-run`)
+    + kpi("Refused", c.refused || 0, `${c.denied || 0} denied · ${c.expired || 0} expired`)
+    + kpi("Time to contain", r.mean_contain_ms == null ? "–" : dur(r.mean_contain_ms), "mean, first evidence to action");
+  const none = (cols, t) => `<tr><td colspan="${cols}" class="muted">${t}</td></tr>`;
+  const inc = (a) => a.incident ? `<a href="#incident/${+a.incident}" style="color:var(--accent)">#${+a.incident}</a>` : "–";
+  $("#rsp-pending").innerHTML = `<tr><th>#</th><th>Action</th><th>Target</th><th>Why</th><th>By</th><th>Incident</th><th>Approve in a terminal</th></tr>` +
+    (r.pending.map(a => `<tr><td class="mono">${+a.id}</td><td class="nowrap">${words(a.kind)}</td><td class="mono wrap">${esc(target(a))}</td><td class="wrap">${esc(a.reason)}</td><td>${esc(a.requested_by)}</td><td>${inc(a)}</td><td class="nowrap"><code>sudo vigil-respond approve ${+a.id}</code></td></tr>`).join("") || none(7, "nothing waiting"));
+  $("#rsp-active").innerHTML = `<tr><th>#</th><th>Action</th><th>Target</th><th>Since</th><th>Ends</th><th>Incident</th><th>Undo in a terminal</th></tr>` +
+    (r.active.map(a => `<tr><td class="mono">${+a.id}</td><td class="nowrap">${words(a.kind)}</td><td class="mono wrap">${esc(target(a))}</td><td class="mono nowrap">${esc(fmtTs(a.finished_ts))}</td><td class="mono nowrap">${a.expires_ts ? esc(fmtTs(a.expires_ts)) : "when undone"}</td><td>${inc(a)}</td><td class="nowrap"><code>sudo vigil-respond undo ${+a.id}</code></td></tr>`).join("") || none(7, "nothing in force"));
+  $("#rsp-recent").innerHTML = `<tr><th>#</th><th>Time</th><th>Status</th><th>Action</th><th>Target</th></tr>` +
+    (r.recent.map(a => `<tr><td class="mono">${+a.id}</td><td class="mono nowrap">${esc(fmtTs(a.finished_ts || a.created_ts))}</td><td><span class="st ${esc(a.status)}">${words(a.status)}</span></td><td class="nowrap">${words(a.kind)}</td><td class="wrap"><span class="mono">${esc(target(a))}</span><div class="muted">${esc(a.message)}${a.message ? " · " : ""}${esc(a.requested_by)}</div></td></tr>`).join("") || none(5, "no actions yet"));
+  $("#rsp-books").innerHTML = `<tr><th>Playbook</th><th>Trigger</th><th>Mode</th></tr>` +
+    (r.playbooks.map(p => `<tr><td><span class="mono">${esc(p.id)}</span><div class="muted">${words(p.action)}</div></td><td class="mono">${esc(p.rules.join(", "))}</td><td>${!p.enabled ? "off" : p.auto ? "automatic" : "asks first"}</td></tr>`).join("") || none(3, "none configured"));
+}
+async function loadResponse() { renderResponse(await api("/api/response")); }
+
 // ---------------------------------------------------------------- hunt
 const EXAMPLES = ["severity>=medium since:24h", "source:vigil-guard verdict:deny", "kind:net_connect dir:outbound -comm:chromium since:1h", "kind:process_exec exe:/tmp/*", "source:suricata comm:*", "rule:VM-", "mitre:T1059", "kind:file_* since:24h", "source:honeypot", "source:pihole"];
 $("#examples").innerHTML = EXAMPLES.map(e => `<span class="chip">${esc(e)}</span>`).join("");
@@ -390,20 +454,41 @@ async function refresh() {
     if (current === "overview") await loadOverview();
     if (current === "incidents") await loadIncidents();
     if (current === "hunt") await loadHunt();
+    if (current === "response") await loadResponse();
     if (current === "rules") await loadRules();
   } catch (e) { console.error(e); }
 }
-// Deep links: #overview · #incidents · #incident/42 · #hunt?q=severity>=high · #rules · #health
+// Deep links: #overview · #incidents · #incident/42 · #hunt?q=severity>=high · #response · #rules · #health
 function route() {
   const h = decodeURIComponent((location.hash || "#overview").slice(1));
   const inc = h.match(/^incidents?\/(\d+)$/);
   if (inc) { show("incidents"); showIncident(+inc[1]); return; }
   if (h.startsWith("hunt?q=")) { $("#q").value = h.slice(7); offset = 0; show("hunt"); return; }
-  show(["overview", "incidents", "hunt", "rules", "health"].includes(h) ? h : "overview");
+  show(["overview", "incidents", "response", "hunt", "rules", "health"].includes(h) ? h : "overview");
 }
 window.addEventListener("hashchange", () => { if (!location.hash.startsWith("#" + current) || /^#incidents?\//.test(location.hash)) route(); });
 route();
-setInterval(() => { if (!$("#drawer").classList.contains("open") && current !== "hunt") refresh(); }, 15000);
+
+// ---------------------------------------------------------------- live updates
+// The server pushes changes; bursts are merged into one refresh every 3 s.
+// Hidden tabs disconnect (browsers allow few connections per host).
+let live = null, due = null, last = 0;
+const idle = () => !$("#drawer").classList.contains("open") && !["hunt", "response"].includes(current);
+function soon() {
+  if (due) return;
+  due = setTimeout(() => { due = null; last = Date.now(); if (idle()) refresh(); }, Math.max(0, 3000 - (Date.now() - last)));
+}
+function connect() {
+  if (document.hidden) { live?.close(); live = null; return; }
+  if (live) return;
+  live = new EventSource("/api/stream");
+  live.addEventListener("data", soon);
+  live.addEventListener("response", (e) => renderResponse(JSON.parse(e.data)));
+}
+document.addEventListener("visibilitychange", connect);
+connect();
+// Heartbeats age without any event, and this covers a lost stream.
+setInterval(() => { if (idle()) refresh(); else loadHealth().catch(console.error); }, 15000);
 </script>
 </body>
 </html>

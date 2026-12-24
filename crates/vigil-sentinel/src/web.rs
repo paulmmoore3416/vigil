@@ -7,14 +7,24 @@ use crate::ingest::IngestStats;
 use crate::store::Store;
 use axum::extract::{Path, Query, State};
 use axum::http::{HeaderMap, StatusCode};
+use axum::response::sse::{Event as SseEvent, KeepAlive, Sse};
 use axum::response::{Html, IntoResponse, Response};
 use axum::routing::get;
 use axum::{Json, Router};
 use serde::Deserialize;
 use serde_json::json;
+use std::convert::Infallible;
 use std::sync::{Arc, Mutex};
+use std::time::Duration;
 
 pub const INDEX: &str = include_str!("../ui/index.html");
+
+const COMPONENTS: [&str; 4] = [
+    "vigil-mon",
+    "vigil-guard",
+    "vigil-sentinel",
+    "vigil-respond",
+];
 
 #[derive(Clone)]
 pub struct AppState {
@@ -51,6 +61,8 @@ pub fn router(state: AppState) -> Router {
         .route("/api/incidents", get(incidents))
         .route("/api/incidents/{id}", get(incident).post(update_incident))
         .route("/api/rules", get(rules))
+        .route("/api/response", get(response))
+        .route("/api/stream", get(stream))
         .route("/metrics", get(metrics))
         .with_state(state)
 }
@@ -63,11 +75,10 @@ async fn summary(State(s): State<AppState>) -> R<serde_json::Value> {
 }
 
 async fn health(State(s): State<AppState>) -> R<serde_json::Value> {
-    let beats: serde_json::Map<String, serde_json::Value> =
-        ["vigil-mon", "vigil-guard", "vigil-sentinel"]
-            .iter()
-            .map(|n| (n.to_string(), json!(vigil_core::config::heartbeat_age(n))))
-            .collect();
+    let beats: serde_json::Map<String, serde_json::Value> = COMPONENTS
+        .iter()
+        .map(|n| (n.to_string(), json!(vigil_core::config::heartbeat_age(n))))
+        .collect();
     let stats = s.stats.lock().unwrap().clone();
     Ok(Json(
         json!({ "heartbeat_age_secs": beats, "ingest": stats, "correlation_rules": s.rules.len() }),
@@ -170,6 +181,53 @@ async fn rules(State(s): State<AppState>) -> R<serde_json::Value> {
     Ok(Json(json!({ "rules": s.rules.as_ref() })))
 }
 
+/// The snapshot vigil-respond maintains, or `null` when it is not running.
+fn response_snapshot() -> serde_json::Value {
+    let running = vigil_core::config::heartbeat_age("vigil-respond").is_some_and(|a| a < 60);
+    std::fs::read(vigil_core::respond::status_path())
+        .ok()
+        .filter(|_| running)
+        .and_then(|b| serde_json::from_slice(&b).ok())
+        .unwrap_or_default()
+}
+
+async fn response() -> Json<serde_json::Value> {
+    Json(response_snapshot())
+}
+
+/// Server-sent events: `data` when records or incidents changed, `response`
+/// (with the new snapshot) when containment state changed. Checked every second.
+async fn stream(
+    State(s): State<AppState>,
+) -> Sse<impl futures_util::Stream<Item = Result<SseEvent, Infallible>>> {
+    let start = (s, String::new(), String::new(), true);
+    let events = futures_util::stream::unfold(start, |(s, mut data, mut resp, first)| async move {
+        if !first {
+            tokio::time::sleep(Duration::from_secs(1)).await;
+        }
+        loop {
+            // End the stream on shutdown, or graceful shutdown would wait for it.
+            if vigil_core::signals::terminating() {
+                return None;
+            }
+            let r = response_snapshot().to_string();
+            if r != resp {
+                resp = r;
+                let e = SseEvent::default().event("response").data(&resp);
+                return Some((Ok(e), (s, data, resp, true)));
+            }
+            let d = s.store.lock().unwrap().version().unwrap_or_default();
+            if d != data {
+                data = d;
+                let e = SseEvent::default().event("data").data(&data);
+                return Some((Ok(e), (s, data, resp, false)));
+            }
+            tokio::time::sleep(Duration::from_secs(1)).await;
+        }
+    });
+    Sse::new(events).keep_alive(KeepAlive::default())
+}
+
 /// Prometheus text exposition (scrape `http://127.0.0.1:47190/metrics`).
 async fn metrics(State(s): State<AppState>) -> Result<Response, ApiError> {
     use std::fmt::Write as _;
@@ -247,13 +305,37 @@ async fn metrics(State(s): State<AppState>) -> Result<Response, ApiError> {
         "vigil_heartbeat_age_seconds",
         "Seconds since each component last wrote its heartbeat (absent = never).",
         "gauge",
-        ["vigil-mon", "vigil-guard", "vigil-sentinel"]
+        COMPONENTS
             .iter()
             .filter_map(|n| {
                 Some((
                     format!("{{component=\"{n}\"}}"),
                     vigil_core::config::heartbeat_age(n)? as f64,
                 ))
+            })
+            .collect(),
+    );
+    let resp = response_snapshot();
+    gauge(
+        "vigil_response_actions_total",
+        "vigil-respond actions by outcome, since installation.",
+        "counter",
+        resp["counters"]
+            .as_object()
+            .into_iter()
+            .flatten()
+            .filter_map(|(k, v)| Some((format!("{{outcome=\"{k}\"}}"), v.as_f64()?)))
+            .collect(),
+    );
+    gauge(
+        "vigil_response_current",
+        "vigil-respond actions waiting for approval or in force.",
+        "gauge",
+        ["pending", "active"]
+            .iter()
+            .filter_map(|k| {
+                let n = resp[*k].as_array()?.len() as f64;
+                Some((format!("{{state=\"{k}\"}}"), n))
             })
             .collect(),
     );

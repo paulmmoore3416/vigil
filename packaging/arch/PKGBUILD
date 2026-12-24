@@ -8,12 +8,13 @@ url="https://github.com/paulmmoore3416/vigil"
 license=('MIT' 'Apache-2.0')
 depends=('glibc' 'gcc-libs')
 makedepends=('cargo')
-optdepends=('crowdsec: active response integration'
+optdepends=('nftables: address blocking in vigil-respond'
+            'crowdsec: active response integration'
             'suricata: IDS alerts enriched with the originating process')
-backup=('etc/vigil/mon.toml' 'etc/vigil/guard.toml' 'etc/vigil/sentinel.toml' 'etc/vigil/laps.toml')
+backup=('etc/vigil/mon.toml' 'etc/vigil/guard.toml' 'etc/vigil/sentinel.toml' 'etc/vigil/laps.toml' 'etc/vigil/respond.toml')
 source=("$pkgname-$pkgver.tar.gz::$url/archive/refs/tags/v$pkgver.tar.gz")
 sha256sums=('SKIP')
-_bins=(vigil vigil-top vigil-mon vigil-guard vigil-sentinel vigil-laps)
+_bins=(vigil vigil-top vigil-mon vigil-guard vigil-sentinel vigil-laps vigil-respond vigil-mcp)
 
 prepare() {
   cd "$pkgname-$pkgver"
@@ -40,12 +41,13 @@ package() {
   install -Dm644 -t "$pkgdir/usr/share/bash-completion/completions" "$srcdir"/assets/completions/bash/*
   install -Dm644 -t "$pkgdir/usr/share/zsh/site-functions" "$srcdir"/assets/completions/zsh/*
   install -Dm644 -t "$pkgdir/usr/share/fish/vendor_completions.d" "$srcdir"/assets/completions/fish/*
-  for f in mon guard sentinel laps; do install -Dm644 "config/$f.toml" "$pkgdir/etc/vigil/$f.toml"; done
+  for f in mon guard sentinel laps respond; do install -Dm644 "config/$f.toml" "$pkgdir/etc/vigil/$f.toml"; done
   chmod 600 "$pkgdir/etc/vigil/laps.toml"
   for d in rules.d guard.d sentinel.d; do install -Dm644 -t "$pkgdir/etc/vigil/$d" config/$d/*.toml; done
   for u in packaging/systemd/*; do
     sed 's#/usr/local/bin/#/usr/bin/#g' "$u" | install -Dm644 /dev/stdin "$pkgdir/usr/lib/systemd/system/$(basename "$u")"
   done
+  echo 'g vigil -' | install -Dm644 /dev/stdin "$pkgdir/usr/lib/sysusers.d/vigil.conf"
   install -Dm644 -t "$pkgdir/usr/share/applications" packaging/desktop/*.desktop
   install -Dm644 -t "$pkgdir/usr/share/doc/$pkgname" README.md docs/*.md
   install -Dm644 LICENSE-MIT "$pkgdir/usr/share/licenses/$pkgname/LICENSE-MIT"

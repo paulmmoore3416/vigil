@@ -3271,6 +3271,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "vigil-mcp"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "clap",
+ "serde_json",
+ "ureq",
+ "vigil-core",
+]
+
+[[package]]
 name = "vigil-mon"
 version = "0.1.0"
 dependencies = [
@@ -3289,6 +3300,27 @@ dependencies = [
 ]
 
 [[package]]
+name = "vigil-respond"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "chrono",
+ "clap",
+ "globset",
+ "hex",
+ "libc",
+ "rusqlite",
+ "serde",
+ "serde_json",
+ "sha2 0.10.9",
+ "tempfile",
+ "toml 0.9.12+spec-1.1.0",
+ "tracing",
+ "tracing-subscriber",
+ "vigil-core",
+]
+
+[[package]]
 name = "vigil-sentinel"
 version = "0.1.0"
 dependencies = [
@@ -3296,6 +3328,7 @@ dependencies = [
  "axum",
  "chrono",
  "clap",
+ "futures-util",
  "regex",
  "rusqlite",
  "serde",

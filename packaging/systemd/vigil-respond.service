@@ -1,0 +1,39 @@
+[Unit]
+Description=Vigil Respond — approval-gated containment (freeze, kill, quarantine, block)
+Documentation=man:vigil-respond(1) https://github.com/paulmmoore3416/vigil
+After=network.target vigil-sentinel.service
+# Ships in dry-run: see dry_run in /etc/vigil/respond.toml.
+
+[Service]
+Type=simple
+ExecStart=/usr/local/bin/vigil-respond run
+Restart=always
+RestartSec=2
+# KILL: signals. NET_ADMIN: nft. PTRACE + DAC: identify processes and move files.
+# CHOWN, FOWNER: restore a file's owner and mode; socket group.
+CapabilityBoundingSet=CAP_KILL CAP_NET_ADMIN CAP_SYS_PTRACE CAP_DAC_READ_SEARCH CAP_DAC_OVERRIDE CAP_CHOWN CAP_FOWNER
+NoNewPrivileges=yes
+ProtectSystem=strict
+# Must match quarantine_roots.
+ReadWritePaths=/var/log/vigil /var/lib/vigil -/home -/tmp -/var/tmp -/dev/shm
+RuntimeDirectory=vigil
+RuntimeDirectoryPreserve=yes
+StateDirectory=vigil
+LogsDirectory=vigil
+PrivateTmp=no
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+RestrictAddressFamilies=AF_UNIX AF_NETLINK
+SystemCallArchitectures=native
+MemoryMax=512M
+
+[Install]
+WantedBy=multi-user.target

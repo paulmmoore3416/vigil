@@ -9,7 +9,7 @@ All Vigil producers write one JSON object per line. Fields that do not apply are
 | `v` | int | Schema version, currently `1` |
 | `ts` | string | RFC 3339 with nanoseconds and local offset |
 | `host` | string | Hostname |
-| `sensor` | string | `vigil-mon`, `vigil-guard`, `vigil-laps` |
+| `sensor` | string | `vigil-mon`, `vigil-guard`, `vigil-laps`, `vigil-respond` |
 | `kind` | string | See below |
 | `severity` | string | `info` < `low` < `medium` < `high` < `critical` |
 | `process` | object | The acting process |
@@ -33,6 +33,7 @@ All Vigil producers write one JSON object per line. Fields that do not apply are
 | `module_change` | mon | `message` (`loaded X` / `unloaded X`) |
 | `exec_decision` | guard | process (target), parent (actor), decision |
 | `sensor_status` | mon, guard, laps | message |
+| `response_action` | respond | decision (the outcome: `pending`, `done`, `dry_run`, `refused` …), message, and process, file or net for the target |
 
 ## `process`
 

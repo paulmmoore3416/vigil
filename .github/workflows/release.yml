@@ -14,7 +14,7 @@ jobs:
           V=${GITHUB_REF_NAME}
           D=vigil-$V-x86_64-linux
           mkdir -p $D/bin $D/assets
-          for b in vigil vigil-top vigil-mon vigil-guard vigil-sentinel vigil-laps; do
+          for b in vigil vigil-top vigil-mon vigil-guard vigil-sentinel vigil-laps vigil-respond vigil-mcp; do
             cp target/release/$b $D/bin/
             VIGIL_GEN_ASSETS=$D/assets target/release/$b
           done

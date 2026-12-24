@@ -20,9 +20,10 @@ jobs:
       - name: Validate shipped configs and rules
         run: |
           cargo build --locked
-          for t in mon guard sentinel laps; do ./target/debug/vigil-$t -c config/$t.toml print-config > /dev/null; done
+          for t in mon guard sentinel laps respond; do ./target/debug/vigil-$t -c config/$t.toml print-config > /dev/null; done
           ./target/debug/vigil-mon -c config/mon.toml check --rules config/rules.d
           ./target/debug/vigil-guard -c config/guard.toml --rules config/guard.d check
           ./target/debug/vigil-sentinel -c config/sentinel.toml --rules config/sentinel.d check
+          ./target/debug/vigil-respond -c config/respond.toml check
       - name: Shell scripts
         run: bash -n packaging/install.sh packaging/uninstall.sh scripts/demo.sh

@@ -1,6 +1,6 @@
 # Architecture
 
-Vigil is a Cargo workspace of one library and six binaries. The components never talk to each other directly. They share files with a single schema: producers append JSON Lines and consumers tail them. Each piece can therefore be started, stopped, upgraded or replaced independently. A consumer that is down simply catches up from its saved cursor.
+Vigil is a Cargo workspace of one library and eight binaries. The components share files with a single schema: producers append JSON Lines and consumers tail them. Each piece can therefore be started, stopped, upgraded or replaced independently. A consumer that is down simply catches up from its saved cursor. The one exception is `vigil-respond`, which takes requests on a Unix socket.
 
 ```
                     ┌──────────────── kernel ────────────────┐
@@ -36,6 +36,8 @@ Vigil is a Cargo workspace of one library and six binaries. The components never
 | `vigil-guard` | bin | fanotify permission loop → `Engine::decide` → always responds |
 | `vigil-sentinel` | bin | `Ingestor` (tails, normalize, store, enrich, correlate), axum web, integrations thread |
 | `vigil-laps` | bin | Generator, age vault, rotation state machine |
+| `vigil-respond` | bin | Socket service: `Engine` (policy, approval, playbooks) → `actuate` (pidfd signals, quarantine, nftables) |
+| `vigil-mcp` | bin | Unprivileged MCP server over stdio: reads Sentinel's API, files requests with vigil-respond |
 | `vigil` | bin | status, tail, doctor, waybar, bridge |
 
 ## Design decisions

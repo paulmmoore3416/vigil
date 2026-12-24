@@ -22,6 +22,8 @@ Process Explorer · Sysmon · Defender ASR · Sentinel · LAPS: five tools, one 
 | Defender **Attack Surface Reduction** | `vigil-guard` | Exec-time allow/deny through fanotify permission events: blocks binaries in temp dirs and Downloads, browsers or mail clients spawning shells, web servers spawning shells, and hidden executables in `$HOME`. It has an audit mode, a replay against past events, a simulator and a 1-second break-glass. |
 | Microsoft **Sentinel** | `vigil-sentinel` | A single-host SIEM. It ingests Vigil, NetGuard, Suricata EVE and CrowdSec into SQLite. A KQL-flavoured query language drives search. Correlation rules come in three types: single, threshold and multi-step sequence. Incidents have a lifecycle, IDS alerts are attributed to the local process that made the connection, and a web console and Prometheus `/metrics` are built in. |
 | Windows **LAPS** | `vigil-laps` | Rotates local and service account passwords on a schedule. Each password is escrowed with age public-key encryption **before** it is applied, so the host can write escrow but never read it. Retrieval is audited and can trigger a rotation afterwards. |
+| Defender **automated response** | `vigil-respond` | Containment: freezes or kills processes, quarantines files and blocks addresses. Runs dry by default, needs root approval, and can undo everything except a kill. |
+| | `vigil-mcp` | MCP server: an AI agent can investigate incidents and request containment, but never approve it. |
 | | `vigil` | Umbrella CLI: `status`, live `tail`, `doctor`, a Waybar module, and a NetGuard bridge. |
 
 ### Integrations
@@ -57,7 +59,7 @@ Arch Linux: `cd packaging/arch && makepkg -si`.
 
 | For | Read |
 |---|---|
-| Users | [Getting started](docs/guides/getting-started.md) · [vigil-top](docs/guides/vigil-top.md) · [vigil-mon](docs/guides/vigil-mon.md) · [vigil-guard](docs/guides/vigil-guard.md) · [vigil-sentinel](docs/guides/vigil-sentinel.md) · [vigil-laps](docs/guides/vigil-laps.md) · [vigil CLI](docs/guides/vigil-cli.md) · [Integrations](docs/guides/integrations.md) |
+| Users | [Getting started](docs/guides/getting-started.md) · [vigil-top](docs/guides/vigil-top.md) · [vigil-mon](docs/guides/vigil-mon.md) · [vigil-guard](docs/guides/vigil-guard.md) · [vigil-sentinel](docs/guides/vigil-sentinel.md) · [vigil-laps](docs/guides/vigil-laps.md) · [vigil-respond and MCP](docs/guides/vigil-respond.md) · [vigil CLI](docs/guides/vigil-cli.md) · [Integrations](docs/guides/integrations.md) |
 | Operators | [Operations runbook](docs/operations.md) · [Configuration](docs/reference/configuration.md) · [Security model](docs/security-model.md) |
 | Detection engineers | [Rule language](docs/reference/rules.md) · [Correlation rules](docs/reference/correlation-rules.md) · [Query language](docs/reference/query-language.md) · [Event schema](docs/reference/event-schema.md) · [Rule catalog](docs/reference/rule-catalog.md) |
 | Developers | [Architecture](docs/architecture.md) · [Developer guide](docs/developer/development.md) · [Adding a sensor](docs/developer/adding-a-sensor.md) · [Contributing](CONTRIBUTING.md) |

@@ -93,6 +93,8 @@ pub enum EventKind {
     ExecDecision,
     /// Sensor health / lifecycle message (start, stop, degraded mode …).
     SensorStatus,
+    /// `vigil-respond` was asked for, or carried out, a containment action.
+    ResponseAction,
 }
 
 impl EventKind {
@@ -110,10 +112,11 @@ impl EventKind {
             EventKind::ModuleChange => "module_change",
             EventKind::ExecDecision => "exec_decision",
             EventKind::SensorStatus => "sensor_status",
+            EventKind::ResponseAction => "response_action",
         }
     }
 
-    pub const ALL: [EventKind; 12] = [
+    pub const ALL: [EventKind; 13] = [
         EventKind::ProcessExec,
         EventKind::ProcessExit,
         EventKind::ProcessCredChange,
@@ -126,6 +129,7 @@ impl EventKind {
         EventKind::ModuleChange,
         EventKind::ExecDecision,
         EventKind::SensorStatus,
+        EventKind::ResponseAction,
     ];
 }
 
@@ -243,7 +247,7 @@ pub struct Event {
     pub decision: Option<Decision>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub rules: Vec<RuleHit>,
-    /// Free-form human readable text (used by `sensor_status`).
+    /// Free-form human readable text (used by `sensor_status` and `response_action`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub message: Option<String>,
 }
@@ -357,7 +361,9 @@ impl Event {
                 let target = self.file.as_ref().map(|f| f.path.as_str()).unwrap_or("?");
                 format!("{v}: {par} exec {target}")
             }
-            EventKind::SensorStatus => self.message.clone().unwrap_or_default(),
+            EventKind::SensorStatus | EventKind::ResponseAction => {
+                self.message.clone().unwrap_or_default()
+            }
         }
     }
 
