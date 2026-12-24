@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+- **vigil-sentinel:** seven console themes (Light, Dark, Gray, Cyberpunk, Lo-fi, Mountain, Coffee House), remembered per browser.
+- **vigil-sentinel:** live updates pushed to the console (`/api/stream`), a Response tab, and response metrics.
+- **vigil-respond:** new service for containment: freeze or kill a process, quarantine a file, block an address. Dry-run by default, root approval, undo, expiring blocks, playbooks (off by default), audit log.
+- **vigil-mcp:** new MCP server: AI agents can investigate incidents and request, but never approve, containment.
+
 ## 0.1.0 (2026-12-18)
 
 First release.

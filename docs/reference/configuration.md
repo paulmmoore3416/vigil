@@ -66,8 +66,24 @@ mkdir -p /tmp/v && VIGIL_LOG=/tmp/v/log VIGIL_RUN=/tmp/v/run VIGIL_STATE=/tmp/v/
 | `store_exclude_kinds` | `["process_exit"]` | |
 | `alert_min_severity` | `medium` | for `notify` rules writing to alerts.jsonl |
 | `alerts` | `/var/log/vigil/alerts.jsonl` | |
-| `[[source]]` | vigil-mon, vigil-guard, netguard, suricata-eve (disabled) | `name`, `format` (`vigil`/`netguard`/`eve`), `path`, `from_start`, `enabled` |
+| `[[source]]` | vigil-mon, vigil-guard, vigil-respond, netguard, suricata-eve (disabled) | `name`, `format` (`vigil`/`netguard`/`eve`), `path`, `from_start`, `enabled` |
 | `[integrations]` | all off | see [integrations](../guides/integrations.md) |
+
+## respond.toml
+
+| Key | Default | |
+|---|---|---|
+| `dry_run` | `true` | check and record, change nothing |
+| `request_group` | `vigil` | may file requests; root approves |
+| `pending_ttl_secs` / `max_pending` | `3600` / `50` | |
+| `max_auto_per_hour` | `20` | further automatic actions wait for approval |
+| `block_ttl_secs` / `max_block_ttl_secs` | `14400` / `604800` | |
+| `allow_ips` | `[]` | addresses or CIDRs never blocked |
+| `protected_exes` / `protected_paths` | system processes / SSH and GPG keys, shell profiles | globs; setting them replaces the defaults |
+| `quarantine_roots` | `/tmp`, `/var/tmp`, `/dev/shm`, `/home` | also adjust `ReadWritePaths` in the unit |
+| `max_file_mb` | `256` | |
+| `sentinel_db`, `state`, `quarantine`, `events`, `nft` | standard paths | |
+| `[[playbook]]` | three, disabled | `id`, `rules`, `action` (`freeze_process`/`quarantine_file`/`block_ip`), `min_severity`, `enabled`, `auto` |
 
 ## laps.toml
 

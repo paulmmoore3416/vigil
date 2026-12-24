@@ -20,6 +20,7 @@ tracing.workspace = true
 tracing-subscriber.workspace = true
 tokio.workspace = true
 axum.workspace = true
+futures-util.workspace = true
 rusqlite.workspace = true
 
 [dev-dependencies]

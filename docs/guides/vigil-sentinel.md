@@ -17,11 +17,16 @@ The first run reads existing logs from the beginning (`from_start = true`). Abou
 |---|---|
 | **Overview** | KPIs (open incidents, records in the last 24 h, high+, guard blocks), a 24-hour activity chart by severity, records by source, the processes using the network most, top remote addresses, open incidents, and recent medium+ records |
 | **Incidents** | Triage: filter by status, open an incident to see its evidence records, then **Acknowledge**, **Close** or **Reopen** it with a note |
+| **Response** | Containment, live: requests waiting for approval, actions in force, recent actions and playbooks. See [vigil-respond](vigil-respond.md) |
 | **Hunt** | Search with the [query language](../reference/query-language.md). Click a record to see its raw JSON and its *process story*: everything that pid and its children did around that time |
 | **Rules** | Every correlation rule with its type, window and description |
 | **Health** | Heartbeats of each component, ingest counters per source, enrichment count, parse errors |
 
 The dots at the top right show component health at a glance: green for a heartbeat under 60 s, grey for not running.
+
+### Themes
+
+Pick a theme from the menu at the top right: Light, Dark (default), Gray, Cyberpunk, Lo-fi, Mountain or Coffee House. The choice is stored in that browser and applies to every open console tab. Themes are built into the page, so nothing is downloaded.
 
 ## Incidents
 

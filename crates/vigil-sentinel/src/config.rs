@@ -86,6 +86,13 @@ impl Default for SentinelConfig {
                     enabled: true,
                 },
                 Source {
+                    name: "vigil-respond".into(),
+                    format: Format::Vigil,
+                    path: paths::log_dir().join("respond.jsonl"),
+                    from_start: true,
+                    enabled: true,
+                },
+                Source {
                     name: "netguard".into(),
                     format: Format::Netguard,
                     path: "/var/log/netguard/alerts.log".into(),

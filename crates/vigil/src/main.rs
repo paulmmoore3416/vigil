@@ -59,11 +59,12 @@ enum Cmd {
     Completions { shell: clap_complete::Shell },
 }
 
-const COMPONENTS: [(&str, &str); 4] = [
+const COMPONENTS: [(&str, &str); 5] = [
     ("vigil-mon", "vigil-mon.service"),
     ("vigil-guard", "vigil-guard.service"),
     ("vigil-sentinel", "vigil-sentinel.service"),
     ("vigil-laps", "vigil-laps.timer"),
+    ("vigil-respond", "vigil-respond.service"),
 ];
 
 fn color(sev: Severity) -> &'static str {
@@ -298,6 +299,8 @@ fn doctor() -> Result<()> {
         "vigil-guard",
         "vigil-sentinel",
         "vigil-laps",
+        "vigil-respond",
+        "vigil-mcp",
     ] {
         let found = Command::new("sh")
             .args(["-c", &format!("command -v {b}")])
@@ -311,7 +314,13 @@ fn doctor() -> Result<()> {
         );
     }
     let etc = vigil_core::config::etc_dir();
-    for f in ["mon.toml", "guard.toml", "sentinel.toml", "laps.toml"] {
+    for f in [
+        "mon.toml",
+        "guard.toml",
+        "sentinel.toml",
+        "laps.toml",
+        "respond.toml",
+    ] {
         check(
             etc.join(f).exists(),
             &format!("{}/{f}", etc.display()),
@@ -323,6 +332,7 @@ fn doctor() -> Result<()> {
         ("vigil-guard", vec!["check"]),
         ("vigil-sentinel", vec!["check"]),
         ("vigil-laps", vec!["check"]),
+        ("vigil-respond", vec!["check"]),
     ] {
         let o = Command::new(tool).args(&args).output();
         let ok = o.as_ref().map(|o| o.status.success()).unwrap_or(false);

@@ -68,7 +68,7 @@ Shipped rule files (`05-noise.toml`, `10-process.toml` …) are replaced on upgr
 
 1. **Scope:** open the incident and its evidence, click a record, and read the *process story*.
 2. **Hunt:** `ip:<addr>`, `hash:<sha256>`, `comm:<name> since:7d`, `parent:<name>`.
-3. **Contain:** kill the process in `vigil-top` (`x`), ban the IP (`cscli decisions add --ip …`), and set vigil-guard to `enforce` if it is not already.
+3. **Contain:** `sudo vigil-respond freeze <pid>`, `quarantine <file>` and `block-ip <addr>` (they need `dry_run = false`), and set vigil-guard to `enforce` if it is not already.
 4. **Credentials:** `sudo vigil-laps rotate` for every account; rotate any human passwords that were in use.
 5. **Persistence:** `vigil-sentinel query 'rule:VM-30* since:7d'` lists every persistence-path write.
 6. **Close** with a note that explains the cause.

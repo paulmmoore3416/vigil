@@ -1,0 +1,48 @@
+# /etc/vigil/respond.toml — vigil-respond configuration (defaults shown; every key is optional).
+# Guide: docs/guides/vigil-respond.md
+
+# true: requests are checked and recorded, but nothing on the system changes.
+dry_run = true
+
+# Members of this group may REQUEST actions (vigil-mcp runs as one of them).
+# Approving always needs root.
+request_group = "vigil"
+
+pending_ttl_secs = 3600            # unapproved requests are dropped after this
+max_pending = 50
+max_auto_per_hour = 20             # automatic actions beyond this wait for approval
+
+block_ttl_secs = 14400             # blocks always expire (4 h)
+max_block_ttl_secs = 604800
+allow_ips = []                     # never blocked, e.g. ["198.51.100.7", "203.0.113.0/24"]
+                                   # On a remote server, add the address you connect from.
+
+quarantine_roots = ["/tmp", "/var/tmp", "/dev/shm", "/home"]
+max_file_mb = 256
+# protected_exes / protected_paths have built-in defaults: `vigil-respond print-config`.
+# Setting them replaces the defaults.
+
+# Playbooks react to new Sentinel incidents. All are off.
+#   enabled = true   the playbook files a request for you to approve
+#   auto = true      it acts without asking (still nothing while dry_run = true)
+
+[[playbook]]
+id = "PB-FREEZE-DROPPER"
+rules = ["VS-1001"]                # program from a temp directory used the network
+action = "freeze_process"
+enabled = false
+auto = false
+
+[[playbook]]
+id = "PB-QUARANTINE-DROPPER"
+rules = ["VS-1001"]
+action = "quarantine_file"
+enabled = false
+auto = false
+
+[[playbook]]
+id = "PB-BLOCK-PROBER"
+rules = ["VS-1006"]                # honeypot visitor kept probing
+action = "block_ip"
+enabled = false
+auto = false

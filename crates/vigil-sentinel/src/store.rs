@@ -540,6 +540,16 @@ impl Store {
         Ok(())
     }
 
+    /// Changes whenever records or incidents do; cheap enough to poll.
+    pub fn version(&self) -> Result<String> {
+        Ok(self.conn.query_row(
+            "SELECT (SELECT COALESCE(MAX(id), 0) FROM records) || '.' ||
+                    (SELECT COUNT(*) || '.' || COALESCE(SUM(count), 0) || '.' || COALESCE(SUM(length(status) + COALESCE(length(note), 0)), 0) FROM incidents)",
+            [],
+            |r| r.get(0),
+        )?)
+    }
+
     pub fn cursor(&self, path: &str) -> Result<Option<(u64, u64)>> {
         Ok(self
             .conn

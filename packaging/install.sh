@@ -20,7 +20,7 @@ for a in "$@"; do
     *) echo "unknown option $a" >&2; exit 2 ;;
   esac
 done
-BINS=(vigil vigil-top vigil-mon vigil-guard vigil-sentinel vigil-laps)
+BINS=(vigil vigil-top vigil-mon vigil-guard vigil-sentinel vigil-laps vigil-respond vigil-mcp)
 
 if [[ $BUILD == 1 ]]; then
   if [[ $EUID == 0 && -n ${SUDO_USER:-} ]]; then
@@ -46,7 +46,7 @@ install -Dm644 -t /usr/share/fish/vendor_completions.d "$ASSETS"/completions/fis
 
 echo "==> configuration → /etc/vigil (existing files kept; new defaults saved as *.new)"
 install -dm755 /etc/vigil
-for f in mon guard sentinel laps; do
+for f in mon guard sentinel laps respond; do
   if [[ -e /etc/vigil/$f.toml ]]; then
     cmp -s "config/$f.toml" "/etc/vigil/$f.toml" || install -Dm644 "config/$f.toml" "/etc/vigil/$f.toml.new"
   else
@@ -60,6 +60,9 @@ for d in rules.d guard.d sentinel.d; do
   install -dm755 "/etc/vigil/$d"
   install -m644 -t "/etc/vigil/$d" config/$d/*.toml
 done
+
+echo "==> group vigil (may request, not approve, response actions)"
+getent group vigil >/dev/null || groupadd --system vigil
 
 echo "==> state and log directories"
 install -dm750 /var/log/vigil
@@ -84,5 +87,6 @@ Vigil installed. Next steps:
   sudo systemctl enable --now vigil-mon vigil-sentinel
   xdg-open http://127.0.0.1:47190            # Sentinel console
   sudo systemctl enable --now vigil-guard    # starts in AUDIT mode (logs, never blocks)
+  sudo systemctl enable --now vigil-respond  # starts in DRY-RUN (records, never acts)
   vigil-laps keygen --out /path/on/usb/vigil-laps.key   # then edit /etc/vigil/laps.toml
 MSG

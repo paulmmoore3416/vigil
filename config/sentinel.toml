@@ -25,6 +25,13 @@ from_start = true
 enabled = true
 
 [[source]]
+name = "vigil-respond"
+format = "vigil"
+path = "/var/log/vigil/respond.jsonl"
+from_start = true
+enabled = true
+
+[[source]]
 name = "netguard"
 format = "netguard"
 path = "/var/log/netguard/alerts.log"

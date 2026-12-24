@@ -18,6 +18,7 @@ Vigil gives a single Linux host (a workstation, home server or small VPS) the vi
 | Process names, command lines, file paths, DNS names, IDS signatures | **attacker** | Never executed or shell-interpolated. Regexes are linear-time (Rust `regex`, no backtracking). The web UI HTML-escapes every value. SQL is parameterized. |
 | Rule files, configuration | root | Validated at load; invalid rules are rejected with the file and rule id. |
 | Escrowed passwords | — | Encrypted to offline keys; the host cannot decrypt them. |
+| Response requests | members of `vigil`, including AI agents misled by hostile log text | Validated by vigil-respond whoever asks. Only root approves. Targets are pinned by pid and start time, content hash or parsed address. |
 | Sentinel API | local users | Loopback only. State changes need `X-Vigil: 1` (blocks cross-site requests from browsers). Any local user who can reach 127.0.0.1:47190 can *read* the console, so on multi-user hosts put it behind an authenticating proxy or restrict it with firewall owner matching. |
 
 ## Component hardening
@@ -28,6 +29,8 @@ Vigil gives a single Linux host (a workstation, home server or small VPS) the vi
 | vigil-guard | root, bounded to SYS_ADMIN, SYS_PTRACE, DAC_READ_SEARCH | as above plus `PrivateNetwork=yes`, `OOMScoreAdjust=-900` |
 | vigil-sentinel | root with only `CAP_DAC_READ_SEARCH` | strict FS, `SystemCallFilter=@system-service`, no new privileges, private devices, kernel tunables and logs protected |
 | vigil-laps | root, oneshot | `ProtectHome=read-only`, private tmp |
+| vigil-respond | root, bounded to KILL, NET_ADMIN, SYS_PTRACE, DAC_READ_SEARCH, DAC_OVERRIDE, CHOWN, FOWNER | strict FS; can write only its state and the quarantine roots; no IP sockets |
+| vigil-mcp | your user | none needed: no privilege |
 | bridge | root, no capabilities | private network; writes only to `/var/log/netguard` |
 
 Memory safety: the code is safe Rust except for about 50 small `unsafe` blocks at the libc boundary (netlink and fanotify sockets, inotify, `getifaddrs`, `kill`, `getuid`, signal handlers), each wrapping a single system call.

@@ -4,21 +4,68 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Vigil Sentinel</title>
+<script>
+// Runs before first paint so a saved theme never flashes the default.
+try { document.documentElement.dataset.theme = localStorage.getItem("vigil-theme") || "dark"; } catch { /* storage blocked: dark */ }
+</script>
 <style>
+  /* Dark is the base; each theme below overrides these variables. */
   :root {
     --bg: #0f1115; --panel: #171a21; --panel2: #1d212a; --line: #2a2f3a; --text: #d8dee9; --dim: #8a93a6;
     --accent: #7aa2f7; --info: #6b7280; --low: #5fb3b3; --medium: #e0af68; --high: #f7768e; --critical: #ff3b5c;
     --ok: #9ece6a; --mono: ui-monospace, "JetBrains Mono", "Fira Code", Menlo, monospace;
+    --on-accent: #0b0d12; --on-critical: #fff; --shadow: rgba(0,0,0,.4); --radius: 10px;
+    --sans: system-ui, -apple-system, "Segoe UI", sans-serif; --heading: var(--sans);
+    color-scheme: dark;
+  }
+  :root[data-theme="light"] {
+    --bg: #f3f5f8; --panel: #ffffff; --panel2: #eaeef4; --line: #d3dae4; --text: #1c2330; --dim: #566074;
+    --accent: #2457c5; --info: #616b7c; --low: #0b7285; --medium: #8f5a00; --high: #c92a4b; --critical: #a50e2d;
+    --ok: #2f8f3a; --on-accent: #fff; --shadow: rgba(28,35,48,.18); color-scheme: light;
+  }
+  :root[data-theme="gray"] {
+    --bg: #2b2b2b; --panel: #363636; --panel2: #414141; --line: #525252; --text: #ececec; --dim: #b8b8b8;
+    --accent: #c9d1d9; --info: #adadad; --low: #86c5c5; --medium: #e8bd7a; --high: #ff9d9d; --critical: #c62840;
+    --ok: #a3cf8a; --on-accent: #1f1f1f;
+  }
+  :root[data-theme="cyberpunk"] {
+    --bg: #07060f; --panel: #110d22; --panel2: #1d1538; --line: #43266b; --text: #e8f9ff; --dim: #a893d6;
+    --accent: #00f0ff; --info: #8f86b8; --low: #2de2a6; --medium: #fcee0a; --high: #ff5cad; --critical: #d6004b;
+    --ok: #39ff88; --on-accent: #07060f; --shadow: rgba(255,42,157,.25); --radius: 2px; --heading: var(--mono);
+  }
+  :root[data-theme="lofi"] {
+    --bg: #262137; --panel: #312a46; --panel2: #3d3556; --line: #51476e; --text: #f3e9e4; --dim: #bfb1cd;
+    --accent: #f2b5c4; --info: #b0a6c6; --low: #93cfc6; --medium: #f3cc8f; --high: #ff9e97; --critical: #bf3a5e;
+    --ok: #b3d9a0; --on-accent: #2b2240; --radius: 16px;
+  }
+  :root[data-theme="mountain"] {
+    --bg: #14212b; --panel: #1c2d39; --panel2: #273c4a; --line: #38505f; --text: #e6eff3; --dim: #a3b8c4;
+    --accent: #8ecae6; --info: #9aadb8; --low: #7fcfae; --medium: #f0c069; --high: #ff9a85; --critical: #c4314b;
+    --ok: #8fd18a; --on-accent: #10202b;
+  }
+  :root[data-theme="coffee"] {
+    --bg: #211812; --panel: #2e221a; --panel2: #3d2e23; --line: #55412f; --text: #f3e6d3; --dim: #c4ab8e;
+    --accent: #dda15e; --info: #b5a08a; --low: #9cc2a5; --medium: #f1c453; --high: #ff9777; --critical: #b8322a;
+    --ok: #a7c983; --on-accent: #24180f; --heading: Georgia, "Iowan Old Style", "Noto Serif", serif;
   }
   * { box-sizing: border-box; }
-  html, body { margin: 0; background: var(--bg); color: var(--text); font: 14px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; }
-  header { display: flex; align-items: center; gap: 24px; padding: 12px 20px; border-bottom: 1px solid var(--line); background: var(--panel); position: sticky; top: 0; z-index: 5; }
-  header h1 { font-size: 16px; margin: 0; letter-spacing: .5px; }
+  html, body { margin: 0; background: var(--bg); color: var(--text); font: 14px/1.45 var(--sans); }
+  body { background: none; } /* html paints --bg; leaves room for theme scenery behind the content */
+  [data-theme="cyberpunk"] body::before { content: ""; position: fixed; inset: 0; z-index: -1; opacity: .22;
+    background: linear-gradient(var(--line) 1px, transparent 1px) 0 0/40px 40px, linear-gradient(90deg, var(--line) 1px, transparent 1px) 0 0/40px 40px; }
+  [data-theme="cyberpunk"] header h1 span { text-shadow: 0 0 10px var(--accent); }
+  [data-theme="cyberpunk"] header { border-bottom-color: var(--high); }
+  [data-theme="mountain"] body::before { content: ""; position: fixed; left: 0; right: 0; bottom: 0; height: 45vh; z-index: -1;
+    background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 1200 400' preserveAspectRatio='none'%3E%3Cpath fill='%231b2e3b' d='M0 230 170 90 290 190 450 30 620 200 760 100 930 220 1070 70 1200 180V400H0z'/%3E%3Cpath fill='%23192a30' d='M0 310 140 220 300 320 480 190 660 310 850 210 1010 310 1200 230V400H0z'/%3E%3C/svg%3E") bottom/100% 100% no-repeat; }
+  header { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 24px; padding: 12px 20px; border-bottom: 1px solid var(--line); background: var(--panel); position: sticky; top: 0; z-index: 5; }
+  header h1 { font-family: var(--heading); font-size: 16px; margin: 0; letter-spacing: .5px; }
   header h1 span { color: var(--accent); }
   nav { display: flex; gap: 4px; }
   nav button { background: none; border: 0; color: var(--dim); padding: 6px 12px; border-radius: 6px; cursor: pointer; font: inherit; }
   nav button.active, nav button:hover { color: var(--text); background: var(--panel2); }
   #health-dots { margin-left: auto; display: flex; gap: 12px; font-size: 12px; color: var(--dim); }
+  #theme { background: var(--panel2); color: var(--text); border: 1px solid var(--line); border-radius: 6px; padding: 5px 8px; font: 12px var(--sans); cursor: pointer; }
+  :focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
   .dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 5px; background: var(--info); }
   .dot.ok { background: var(--ok); } .dot.bad { background: var(--high); }
   main { padding: 20px; max-width: 1500px; margin: 0 auto; }
@@ -27,12 +74,12 @@
   .two { grid-template-columns: 2fr 1fr; }
   .three { grid-template-columns: repeat(3, 1fr); }
   @media (max-width: 1000px) { .two, .three { grid-template-columns: 1fr; } }
-  .card { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 14px 16px; min-width: 0; }
-  .card h3 { margin: 0 0 10px; font-size: 12px; text-transform: uppercase; letter-spacing: .8px; color: var(--dim); font-weight: 600; }
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 14px 16px; min-width: 0; }
+  .card h3 { font-family: var(--heading); margin: 0 0 10px; font-size: 12px; text-transform: uppercase; letter-spacing: .8px; color: var(--dim); font-weight: 600; }
   .kpi .v { font-size: 28px; font-weight: 650; font-variant-numeric: tabular-nums; }
   .kpi .s { color: var(--dim); font-size: 12px; }
   .sev { display: inline-block; padding: 1px 7px; border-radius: 10px; font-size: 11px; font-weight: 600; text-transform: uppercase; border: 1px solid; }
-  .sev.info { color: var(--info); } .sev.low { color: var(--low); } .sev.medium { color: var(--medium); } .sev.high { color: var(--high); } .sev.critical { color: #fff; background: var(--critical); border-color: var(--critical); }
+  .sev.info { color: var(--info); } .sev.low { color: var(--low); } .sev.medium { color: var(--medium); } .sev.high { color: var(--high); } .sev.critical { color: var(--on-critical); background: var(--critical); border-color: var(--critical); }
   table { width: 100%; border-collapse: collapse; font-size: 13px; }
   th { text-align: left; color: var(--dim); font-weight: 600; font-size: 11px; text-transform: uppercase; letter-spacing: .6px; padding: 6px 8px; border-bottom: 1px solid var(--line); position: sticky; top: 0; background: var(--panel); }
   td { padding: 6px 8px; border-bottom: 1px solid var(--line); vertical-align: top; }
@@ -46,7 +93,7 @@
   .bars .n { text-align: right; color: var(--dim); font-variant-numeric: tabular-nums; }
   .searchbar { display: flex; gap: 8px; margin-bottom: 12px; }
   input[type=text], textarea { flex: 1; background: var(--panel2); color: var(--text); border: 1px solid var(--line); border-radius: 8px; padding: 9px 12px; font: 13px var(--mono); }
-  button.btn { background: var(--accent); color: #0b0d12; border: 0; border-radius: 8px; padding: 8px 14px; font-weight: 600; cursor: pointer; }
+  button.btn { background: var(--accent); color: var(--on-accent); border: 0; border-radius: 8px; padding: 8px 14px; font-weight: 600; cursor: pointer; }
   button.btn.ghost { background: var(--panel2); color: var(--text); border: 1px solid var(--line); }
   button.btn:disabled { opacity: .5; cursor: default; }
   .chips { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 12px; }
@@ -56,9 +103,9 @@
   .err { color: var(--high); font-family: var(--mono); font-size: 12px; margin: 6px 0; }
   .scroll { max-height: 62vh; overflow: auto; }
   #drawer { position: fixed; top: 0; right: 0; width: min(760px, 100vw); height: 100vh; background: var(--panel); border-left: 1px solid var(--line); transform: translateX(100%); transition: transform .18s; z-index: 10; display: flex; flex-direction: column; }
-  #drawer.open { transform: none; box-shadow: -20px 0 40px rgba(0,0,0,.4); }
+  #drawer.open { transform: none; box-shadow: -20px 0 40px var(--shadow); }
   #drawer .head { display: flex; align-items: center; gap: 10px; padding: 14px 18px; border-bottom: 1px solid var(--line); }
-  #drawer .head h2 { font-size: 15px; margin: 0; flex: 1; }
+  #drawer .head h2 { font-family: var(--heading); font-size: 15px; margin: 0; flex: 1; }
   #drawer .body { padding: 16px 18px; overflow: auto; flex: 1; }
   dl.kv { display: grid; grid-template-columns: 130px 1fr; gap: 4px 12px; margin: 0 0 14px; font-size: 13px; }
   dl.kv dt { color: var(--dim); } dl.kv dd { margin: 0; word-break: break-word; font-family: var(--mono); font-size: 12px; }
@@ -70,6 +117,13 @@
   svg text { fill: var(--dim); font-size: 10px; }
   .legend { display: flex; gap: 12px; font-size: 11px; color: var(--dim); margin-top: 6px; }
   .legend i { display: inline-block; width: 9px; height: 9px; border-radius: 2px; margin-right: 4px; vertical-align: -1px; }
+  .badge { display: inline-block; min-width: 18px; margin-left: 6px; padding: 0 5px; border-radius: 9px; background: var(--critical); color: var(--on-critical); font-size: 11px; font-weight: 700; text-align: center; }
+  .banner { border: 1px solid var(--line); border-left: 4px solid var(--accent); background: var(--panel); border-radius: var(--radius); padding: 10px 14px; margin-bottom: 16px; }
+  .banner.live { border-left-color: var(--critical); }
+  code { font: 12px var(--mono); background: var(--panel2); border-radius: 4px; padding: 2px 6px; }
+  .st { font: 600 12px var(--mono); white-space: nowrap; }
+  .st.pending, .st.executing { color: var(--medium); } .st.done { color: var(--ok); } .st.failed { color: var(--high); }
+  [data-theme="light"] .st.done { color: #1d6b28; }
   .hidden { display: none !important; }
   .pager { display: flex; gap: 8px; align-items: center; margin-top: 10px; color: var(--dim); font-size: 12px; }
 </style>
@@ -80,11 +134,21 @@
   <nav id="tabs">
     <button data-view="overview" class="active">Overview</button>
     <button data-view="incidents">Incidents</button>
+    <button data-view="response">Response<span id="pend-badge" class="badge hidden"></span></button>
     <button data-view="hunt">Hunt</button>
     <button data-view="rules">Rules</button>
     <button data-view="health">Health</button>
   </nav>
   <div id="health-dots"></div>
+  <select id="theme" aria-label="Theme" title="Theme">
+    <option value="light">Light</option>
+    <option value="dark">Dark</option>
+    <option value="gray">Gray</option>
+    <option value="cyberpunk">Cyberpunk</option>
+    <option value="lofi">Lo-fi</option>
+    <option value="mountain">Mountain</option>
+    <option value="coffee">Coffee House</option>
+  </select>
 </header>
 
 <main>
@@ -109,6 +173,17 @@
       <span class="chip" data-s="open">open</span><span class="chip" data-s="acknowledged">acknowledged</span><span class="chip" data-s="closed">closed</span><span class="chip" data-s="all">all</span>
     </div>
     <div class="card"><div class="scroll"><table id="inc-table"></table></div></div>
+  </section>
+
+  <section id="view-response" class="hidden">
+    <div id="rsp-mode" class="banner"></div>
+    <div class="grid kpis" id="rsp-kpis"></div>
+    <div class="card" style="margin-top:16px"><h3>Waiting for approval</h3><div class="scroll"><table id="rsp-pending"></table></div></div>
+    <div class="card" style="margin-top:16px"><h3>In force</h3><div class="scroll"><table id="rsp-active"></table></div></div>
+    <div class="grid two" style="margin-top:16px">
+      <div class="card"><h3>Recent actions</h3><div class="scroll"><table id="rsp-recent"></table></div></div>
+      <div class="card"><h3>Playbooks</h3><table id="rsp-books"></table></div>
+    </div>
   </section>
 
   <section id="view-hunt" class="hidden">
@@ -166,6 +241,21 @@ function recordRows(table, recs) {
     recs.map(r => `<tr class="click" data-id="${r.id}"><td class="nowrap mono">${esc(fmtTs(r.ts))}</td><td>${sev(r.severity)}</td><td class="nowrap">${esc(r.source)}</td><td class="nowrap mono">${esc(r.kind)}</td><td class="wrap">${esc(r.summary)}${r.rule_ids?.length ? ` <span class="muted mono">[${esc(r.rule_ids.join(","))}]</span>` : ""}</td></tr>`).join("");
   table.querySelectorAll("tr.click").forEach(tr => tr.onclick = () => showRecord(+tr.dataset.id));
 }
+
+// ---------------------------------------------------------------- theme
+// Remembered per browser. Unknown or missing values fall back to dark.
+function setTheme(name) {
+  const sel = $("#theme");
+  sel.value = name;
+  if (!sel.value) sel.value = "dark";
+  document.documentElement.dataset.theme = sel.value;
+}
+setTheme(document.documentElement.dataset.theme || "dark");
+$("#theme").onchange = (e) => {
+  setTheme(e.target.value);
+  try { localStorage.setItem("vigil-theme", e.target.value); } catch { /* applies to this page only */ }
+};
+window.addEventListener("storage", (e) => { if (e.key === "vigil-theme") setTheme(e.newValue || "dark"); });
 
 // ---------------------------------------------------------------- navigation
 let current = "overview";
@@ -244,6 +334,51 @@ async function showIncident(id) {
   $("#d-body").querySelectorAll(".timeline-ev").forEach(d => d.onclick = () => showRecord(+d.dataset.id));
 }
 
+// ---------------------------------------------------------------- response
+// Read-only on purpose: this API has no login, so approval needs root in a terminal.
+let rsp = null;
+const words = (s) => esc(String(s ?? "").replaceAll("_", " "));
+const dur = (ms) => ms < 1000 ? "<1 s" : ms < 120e3 ? Math.round(ms / 1e3) + " s" : ms < 7200e3 ? Math.round(ms / 60e3) + " min" : Math.round(ms / 3600e3) + " h";
+function target(a) {
+  const t = a.target;
+  if (t.type === "process") return `${t.exe} (pid ${t.pid})`;
+  if (t.type === "file") return t.path;
+  if (t.type === "ip") return t.ip;
+  return `#${t.id} ${t.what}`;
+}
+function renderResponse(r) {
+  rsp = r;
+  const n = r?.pending.length || 0;
+  $("#pend-badge").textContent = n;
+  $("#pend-badge").classList.toggle("hidden", !n);
+  $("#pend-badge").title = `${n} waiting for approval`;
+  if (current !== "response") return;
+  $("#view-response").querySelectorAll(".card, #rsp-kpis").forEach(e => e.classList.toggle("hidden", !r));
+  $("#rsp-mode").classList.toggle("live", !!r && !r.dry_run);
+  $("#rsp-mode").innerHTML = !r ? `vigil-respond is not running. Start it with <code>sudo systemctl enable --now vigil-respond</code>`
+    : r.dry_run ? `<b>Dry-run.</b> Requests are checked and recorded, but nothing on this computer is changed.`
+    : `<b>Live.</b> Approved actions and automatic playbooks take effect on this computer.`;
+  if (!r) return;
+  const c = r.counters, by = (k) => r.active.filter(a => a.kind === k).length;
+  const kpi = (l, v, s) => `<div class="card kpi"><h3>${l}</h3><div class="v">${v}</div><div class="s">${s}</div></div>`;
+  $("#rsp-kpis").innerHTML = kpi("Waiting", n, "need approval")
+    + kpi("In force", r.active.length, `${by("block_ip")} blocked · ${by("quarantine_file")} quarantined · ${by("freeze_process")} frozen`)
+    + kpi("Carried out", c.done || 0, `${c.failed || 0} failed · ${c.dry_run || 0} dry-run`)
+    + kpi("Refused", c.refused || 0, `${c.denied || 0} denied · ${c.expired || 0} expired`)
+    + kpi("Time to contain", r.mean_contain_ms == null ? "–" : dur(r.mean_contain_ms), "mean, first evidence to action");
+  const none = (cols, t) => `<tr><td colspan="${cols}" class="muted">${t}</td></tr>`;
+  const inc = (a) => a.incident ? `<a href="#incident/${+a.incident}" style="color:var(--accent)">#${+a.incident}</a>` : "–";
+  $("#rsp-pending").innerHTML = `<tr><th>#</th><th>Action</th><th>Target</th><th>Why</th><th>By</th><th>Incident</th><th>Approve in a terminal</th></tr>` +
+    (r.pending.map(a => `<tr><td class="mono">${+a.id}</td><td class="nowrap">${words(a.kind)}</td><td class="mono wrap">${esc(target(a))}</td><td class="wrap">${esc(a.reason)}</td><td>${esc(a.requested_by)}</td><td>${inc(a)}</td><td class="nowrap"><code>sudo vigil-respond approve ${+a.id}</code></td></tr>`).join("") || none(7, "nothing waiting"));
+  $("#rsp-active").innerHTML = `<tr><th>#</th><th>Action</th><th>Target</th><th>Since</th><th>Ends</th><th>Incident</th><th>Undo in a terminal</th></tr>` +
+    (r.active.map(a => `<tr><td class="mono">${+a.id}</td><td class="nowrap">${words(a.kind)}</td><td class="mono wrap">${esc(target(a))}</td><td class="mono nowrap">${esc(fmtTs(a.finished_ts))}</td><td class="mono nowrap">${a.expires_ts ? esc(fmtTs(a.expires_ts)) : "when undone"}</td><td>${inc(a)}</td><td class="nowrap"><code>sudo vigil-respond undo ${+a.id}</code></td></tr>`).join("") || none(7, "nothing in force"));
+  $("#rsp-recent").innerHTML = `<tr><th>#</th><th>Time</th><th>Status</th><th>Action</th><th>Target</th></tr>` +
+    (r.recent.map(a => `<tr><td class="mono">${+a.id}</td><td class="mono nowrap">${esc(fmtTs(a.finished_ts || a.created_ts))}</td><td><span class="st ${esc(a.status)}">${words(a.status)}</span></td><td class="nowrap">${words(a.kind)}</td><td class="wrap"><span class="mono">${esc(target(a))}</span><div class="muted">${esc(a.message)}${a.message ? " · " : ""}${esc(a.requested_by)}</div></td></tr>`).join("") || none(5, "no actions yet"));
+  $("#rsp-books").innerHTML = `<tr><th>Playbook</th><th>Trigger</th><th>Mode</th></tr>` +
+    (r.playbooks.map(p => `<tr><td><span class="mono">${esc(p.id)}</span><div class="muted">${words(p.action)}</div></td><td class="mono">${esc(p.rules.join(", "))}</td><td>${!p.enabled ? "off" : p.auto ? "automatic" : "asks first"}</td></tr>`).join("") || none(3, "none configured"));
+}
+async function loadResponse() { renderResponse(await api("/api/response")); }
+
 // ---------------------------------------------------------------- hunt
 const EXAMPLES = ["severity>=medium since:24h", "source:vigil-guard verdict:deny", "kind:net_connect dir:outbound -comm:chromium since:1h", "kind:process_exec exe:/tmp/*", "source:suricata comm:*", "rule:VM-", "mitre:T1059", "kind:file_* since:24h", "source:honeypot", "source:pihole"];
 $("#examples").innerHTML = EXAMPLES.map(e => `<span class="chip">${esc(e)}</span>`).join("");
@@ -319,20 +454,41 @@ async function refresh() {
     if (current === "overview") await loadOverview();
     if (current === "incidents") await loadIncidents();
     if (current === "hunt") await loadHunt();
+    if (current === "response") await loadResponse();
     if (current === "rules") await loadRules();
   } catch (e) { console.error(e); }
 }
-// Deep links: #overview · #incidents · #incident/42 · #hunt?q=severity>=high · #rules · #health
+// Deep links: #overview · #incidents · #incident/42 · #hunt?q=severity>=high · #response · #rules · #health
 function route() {
   const h = decodeURIComponent((location.hash || "#overview").slice(1));
   const inc = h.match(/^incidents?\/(\d+)$/);
   if (inc) { show("incidents"); showIncident(+inc[1]); return; }
   if (h.startsWith("hunt?q=")) { $("#q").value = h.slice(7); offset = 0; show("hunt"); return; }
-  show(["overview", "incidents", "hunt", "rules", "health"].includes(h) ? h : "overview");
+  show(["overview", "incidents", "response", "hunt", "rules", "health"].includes(h) ? h : "overview");
 }
 window.addEventListener("hashchange", () => { if (!location.hash.startsWith("#" + current) || /^#incidents?\//.test(location.hash)) route(); });
 route();
-setInterval(() => { if (!$("#drawer").classList.contains("open") && current !== "hunt") refresh(); }, 15000);
+
+// ---------------------------------------------------------------- live updates
+// The server pushes changes; bursts are merged into one refresh every 3 s.
+// Hidden tabs disconnect (browsers allow few connections per host).
+let live = null, due = null, last = 0;
+const idle = () => !$("#drawer").classList.contains("open") && !["hunt", "response"].includes(current);
+function soon() {
+  if (due) return;
+  due = setTimeout(() => { due = null; last = Date.now(); if (idle()) refresh(); }, Math.max(0, 3000 - (Date.now() - last)));
+}
+function connect() {
+  if (document.hidden) { live?.close(); live = null; return; }
+  if (live) return;
+  live = new EventSource("/api/stream");
+  live.addEventListener("data", soon);
+  live.addEventListener("response", (e) => renderResponse(JSON.parse(e.data)));
+}
+document.addEventListener("visibilitychange", connect);
+connect();
+// Heartbeats age without any event, and this covers a lost stream.
+setInterval(() => { if (idle()) refresh(); else loadHealth().catch(console.error); }, 15000);
 </script>
 </body>
 </html>
