@@ -4,21 +4,68 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Vigil Sentinel</title>
+<script>
+// Runs before first paint so a saved theme never flashes the default.
+try { document.documentElement.dataset.theme = localStorage.getItem("vigil-theme") || "dark"; } catch { /* storage blocked: dark */ }
+</script>
 <style>
+  /* Dark is the base; each theme below overrides these variables. */
   :root {
     --bg: #0f1115; --panel: #171a21; --panel2: #1d212a; --line: #2a2f3a; --text: #d8dee9; --dim: #8a93a6;
     --accent: #7aa2f7; --info: #6b7280; --low: #5fb3b3; --medium: #e0af68; --high: #f7768e; --critical: #ff3b5c;
     --ok: #9ece6a; --mono: ui-monospace, "JetBrains Mono", "Fira Code", Menlo, monospace;
+    --on-accent: #0b0d12; --on-critical: #fff; --shadow: rgba(0,0,0,.4); --radius: 10px;
+    --sans: system-ui, -apple-system, "Segoe UI", sans-serif; --heading: var(--sans);
+    color-scheme: dark;
+  }
+  :root[data-theme="light"] {
+    --bg: #f3f5f8; --panel: #ffffff; --panel2: #eaeef4; --line: #d3dae4; --text: #1c2330; --dim: #566074;
+    --accent: #2457c5; --info: #616b7c; --low: #0b7285; --medium: #8f5a00; --high: #c92a4b; --critical: #a50e2d;
+    --ok: #2f8f3a; --on-accent: #fff; --shadow: rgba(28,35,48,.18); color-scheme: light;
+  }
+  :root[data-theme="gray"] {
+    --bg: #2b2b2b; --panel: #363636; --panel2: #414141; --line: #525252; --text: #ececec; --dim: #b8b8b8;
+    --accent: #c9d1d9; --info: #adadad; --low: #86c5c5; --medium: #e8bd7a; --high: #ff9d9d; --critical: #c62840;
+    --ok: #a3cf8a; --on-accent: #1f1f1f;
+  }
+  :root[data-theme="cyberpunk"] {
+    --bg: #07060f; --panel: #110d22; --panel2: #1d1538; --line: #43266b; --text: #e8f9ff; --dim: #a893d6;
+    --accent: #00f0ff; --info: #8f86b8; --low: #2de2a6; --medium: #fcee0a; --high: #ff5cad; --critical: #d6004b;
+    --ok: #39ff88; --on-accent: #07060f; --shadow: rgba(255,42,157,.25); --radius: 2px; --heading: var(--mono);
+  }
+  :root[data-theme="lofi"] {
+    --bg: #262137; --panel: #312a46; --panel2: #3d3556; --line: #51476e; --text: #f3e9e4; --dim: #bfb1cd;
+    --accent: #f2b5c4; --info: #b0a6c6; --low: #93cfc6; --medium: #f3cc8f; --high: #ff9e97; --critical: #bf3a5e;
+    --ok: #b3d9a0; --on-accent: #2b2240; --radius: 16px;
+  }
+  :root[data-theme="mountain"] {
+    --bg: #14212b; --panel: #1c2d39; --panel2: #273c4a; --line: #38505f; --text: #e6eff3; --dim: #a3b8c4;
+    --accent: #8ecae6; --info: #9aadb8; --low: #7fcfae; --medium: #f0c069; --high: #ff9a85; --critical: #c4314b;
+    --ok: #8fd18a; --on-accent: #10202b;
+  }
+  :root[data-theme="coffee"] {
+    --bg: #211812; --panel: #2e221a; --panel2: #3d2e23; --line: #55412f; --text: #f3e6d3; --dim: #c4ab8e;
+    --accent: #dda15e; --info: #b5a08a; --low: #9cc2a5; --medium: #f1c453; --high: #ff9777; --critical: #b8322a;
+    --ok: #a7c983; --on-accent: #24180f; --heading: Georgia, "Iowan Old Style", "Noto Serif", serif;
   }
   * { box-sizing: border-box; }
-  html, body { margin: 0; background: var(--bg); color: var(--text); font: 14px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; }
-  header { display: flex; align-items: center; gap: 24px; padding: 12px 20px; border-bottom: 1px solid var(--line); background: var(--panel); position: sticky; top: 0; z-index: 5; }
-  header h1 { font-size: 16px; margin: 0; letter-spacing: .5px; }
+  html, body { margin: 0; background: var(--bg); color: var(--text); font: 14px/1.45 var(--sans); }
+  body { background: none; } /* html paints --bg; leaves room for theme scenery behind the content */
+  [data-theme="cyberpunk"] body::before { content: ""; position: fixed; inset: 0; z-index: -1; opacity: .22;
+    background: linear-gradient(var(--line) 1px, transparent 1px) 0 0/40px 40px, linear-gradient(90deg, var(--line) 1px, transparent 1px) 0 0/40px 40px; }
+  [data-theme="cyberpunk"] header h1 span { text-shadow: 0 0 10px var(--accent); }
+  [data-theme="cyberpunk"] header { border-bottom-color: var(--high); }
+  [data-theme="mountain"] body::before { content: ""; position: fixed; left: 0; right: 0; bottom: 0; height: 45vh; z-index: -1;
+    background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 1200 400' preserveAspectRatio='none'%3E%3Cpath fill='%231b2e3b' d='M0 230 170 90 290 190 450 30 620 200 760 100 930 220 1070 70 1200 180V400H0z'/%3E%3Cpath fill='%23192a30' d='M0 310 140 220 300 320 480 190 660 310 850 210 1010 310 1200 230V400H0z'/%3E%3C/svg%3E") bottom/100% 100% no-repeat; }
+  header { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 24px; padding: 12px 20px; border-bottom: 1px solid var(--line); background: var(--panel); position: sticky; top: 0; z-index: 5; }
+  header h1 { font-family: var(--heading); font-size: 16px; margin: 0; letter-spacing: .5px; }
   header h1 span { color: var(--accent); }
   nav { display: flex; gap: 4px; }
   nav button { background: none; border: 0; color: var(--dim); padding: 6px 12px; border-radius: 6px; cursor: pointer; font: inherit; }
   nav button.active, nav button:hover { color: var(--text); background: var(--panel2); }
   #health-dots { margin-left: auto; display: flex; gap: 12px; font-size: 12px; color: var(--dim); }
+  #theme { background: var(--panel2); color: var(--text); border: 1px solid var(--line); border-radius: 6px; padding: 5px 8px; font: 12px var(--sans); cursor: pointer; }
+  :focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
   .dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 5px; background: var(--info); }
   .dot.ok { background: var(--ok); } .dot.bad { background: var(--high); }
   main { padding: 20px; max-width: 1500px; margin: 0 auto; }
@@ -27,12 +74,12 @@
   .two { grid-template-columns: 2fr 1fr; }
   .three { grid-template-columns: repeat(3, 1fr); }
   @media (max-width: 1000px) { .two, .three { grid-template-columns: 1fr; } }
-  .card { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 14px 16px; min-width: 0; }
-  .card h3 { margin: 0 0 10px; font-size: 12px; text-transform: uppercase; letter-spacing: .8px; color: var(--dim); font-weight: 600; }
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 14px 16px; min-width: 0; }
+  .card h3 { font-family: var(--heading); margin: 0 0 10px; font-size: 12px; text-transform: uppercase; letter-spacing: .8px; color: var(--dim); font-weight: 600; }
   .kpi .v { font-size: 28px; font-weight: 650; font-variant-numeric: tabular-nums; }
   .kpi .s { color: var(--dim); font-size: 12px; }
   .sev { display: inline-block; padding: 1px 7px; border-radius: 10px; font-size: 11px; font-weight: 600; text-transform: uppercase; border: 1px solid; }
-  .sev.info { color: var(--info); } .sev.low { color: var(--low); } .sev.medium { color: var(--medium); } .sev.high { color: var(--high); } .sev.critical { color: #fff; background: var(--critical); border-color: var(--critical); }
+  .sev.info { color: var(--info); } .sev.low { color: var(--low); } .sev.medium { color: var(--medium); } .sev.high { color: var(--high); } .sev.critical { color: var(--on-critical); background: var(--critical); border-color: var(--critical); }
   table { width: 100%; border-collapse: collapse; font-size: 13px; }
   th { text-align: left; color: var(--dim); font-weight: 600; font-size: 11px; text-transform: uppercase; letter-spacing: .6px; padding: 6px 8px; border-bottom: 1px solid var(--line); position: sticky; top: 0; background: var(--panel); }
   td { padding: 6px 8px; border-bottom: 1px solid var(--line); vertical-align: top; }
@@ -46,7 +93,7 @@
   .bars .n { text-align: right; color: var(--dim); font-variant-numeric: tabular-nums; }
   .searchbar { display: flex; gap: 8px; margin-bottom: 12px; }
   input[type=text], textarea { flex: 1; background: var(--panel2); color: var(--text); border: 1px solid var(--line); border-radius: 8px; padding: 9px 12px; font: 13px var(--mono); }
-  button.btn { background: var(--accent); color: #0b0d12; border: 0; border-radius: 8px; padding: 8px 14px; font-weight: 600; cursor: pointer; }
+  button.btn { background: var(--accent); color: var(--on-accent); border: 0; border-radius: 8px; padding: 8px 14px; font-weight: 600; cursor: pointer; }
   button.btn.ghost { background: var(--panel2); color: var(--text); border: 1px solid var(--line); }
   button.btn:disabled { opacity: .5; cursor: default; }
   .chips { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 12px; }
@@ -56,9 +103,9 @@
   .err { color: var(--high); font-family: var(--mono); font-size: 12px; margin: 6px 0; }
   .scroll { max-height: 62vh; overflow: auto; }
   #drawer { position: fixed; top: 0; right: 0; width: min(760px, 100vw); height: 100vh; background: var(--panel); border-left: 1px solid var(--line); transform: translateX(100%); transition: transform .18s; z-index: 10; display: flex; flex-direction: column; }
-  #drawer.open { transform: none; box-shadow: -20px 0 40px rgba(0,0,0,.4); }
+  #drawer.open { transform: none; box-shadow: -20px 0 40px var(--shadow); }
   #drawer .head { display: flex; align-items: center; gap: 10px; padding: 14px 18px; border-bottom: 1px solid var(--line); }
-  #drawer .head h2 { font-size: 15px; margin: 0; flex: 1; }
+  #drawer .head h2 { font-family: var(--heading); font-size: 15px; margin: 0; flex: 1; }
   #drawer .body { padding: 16px 18px; overflow: auto; flex: 1; }
   dl.kv { display: grid; grid-template-columns: 130px 1fr; gap: 4px 12px; margin: 0 0 14px; font-size: 13px; }
   dl.kv dt { color: var(--dim); } dl.kv dd { margin: 0; word-break: break-word; font-family: var(--mono); font-size: 12px; }
@@ -85,6 +132,15 @@
     <button data-view="health">Health</button>
   </nav>
   <div id="health-dots"></div>
+  <select id="theme" aria-label="Theme" title="Theme">
+    <option value="light">Light</option>
+    <option value="dark">Dark</option>
+    <option value="gray">Gray</option>
+    <option value="cyberpunk">Cyberpunk</option>
+    <option value="lofi">Lo-fi</option>
+    <option value="mountain">Mountain</option>
+    <option value="coffee">Coffee House</option>
+  </select>
 </header>
 
 <main>
@@ -166,6 +222,21 @@ function recordRows(table, recs) {
     recs.map(r => `<tr class="click" data-id="${r.id}"><td class="nowrap mono">${esc(fmtTs(r.ts))}</td><td>${sev(r.severity)}</td><td class="nowrap">${esc(r.source)}</td><td class="nowrap mono">${esc(r.kind)}</td><td class="wrap">${esc(r.summary)}${r.rule_ids?.length ? ` <span class="muted mono">[${esc(r.rule_ids.join(","))}]</span>` : ""}</td></tr>`).join("");
   table.querySelectorAll("tr.click").forEach(tr => tr.onclick = () => showRecord(+tr.dataset.id));
 }
+
+// ---------------------------------------------------------------- theme
+// Remembered per browser. Unknown or missing values fall back to dark.
+function setTheme(name) {
+  const sel = $("#theme");
+  sel.value = name;
+  if (!sel.value) sel.value = "dark";
+  document.documentElement.dataset.theme = sel.value;
+}
+setTheme(document.documentElement.dataset.theme || "dark");
+$("#theme").onchange = (e) => {
+  setTheme(e.target.value);
+  try { localStorage.setItem("vigil-theme", e.target.value); } catch { /* applies to this page only */ }
+};
+window.addEventListener("storage", (e) => { if (e.key === "vigil-theme") setTheme(e.newValue || "dark"); });
 
 // ---------------------------------------------------------------- navigation
 let current = "overview";

@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- **vigil-sentinel:** seven console themes (Light, Dark, Gray, Cyberpunk, Lo-fi, Mountain, Coffee House), remembered per browser.
+
 ## 0.1.0 (2026-12-18)
 
 First release.

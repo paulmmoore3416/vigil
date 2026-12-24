@@ -23,6 +23,10 @@ The first run reads existing logs from the beginning (`from_start = true`). Abou
 
 The dots at the top right show component health at a glance: green for a heartbeat under 60 s, grey for not running.
 
+### Themes
+
+Pick a theme from the menu at the top right: Light, Dark (default), Gray, Cyberpunk, Lo-fi, Mountain or Coffee House. The choice is stored in that browser and applies to every open console tab. Themes are built into the page, so nothing is downloaded.
+
 ## Incidents
 
 An incident is created when a [correlation rule](../reference/correlation-rules.md) fires. It has:
